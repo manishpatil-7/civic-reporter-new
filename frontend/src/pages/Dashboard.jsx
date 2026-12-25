@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, useInView, animate, AnimatePresence } from 'framer-motion';
-import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
-import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
+import { GoogleMap, InfoWindowF } from '@react-google-maps/api';
+import { useCivicGoogleMaps } from '../config/googleMaps';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import AdvancedMarker from '../components/AdvancedMarker';
+import FallbackOsmMap from '../components/FallbackOsmMap';
 import { getComplaints } from '../services/api';
 import ComplaintCard from '../components/ComplaintCard';
 import EmptyState from '../components/EmptyState';
@@ -192,7 +193,7 @@ const Dashboard = () => {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [mapInstance, setMapInstance] = useState(null);
 
-  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
+  const { isLoaded, useFallback: useFallbackMap } = useCivicGoogleMaps();
 
   const handleRefreshDashboard = useCallback(() => {
     setRefreshing(true);
@@ -423,7 +424,57 @@ const Dashboard = () => {
                 </div>
 
                 <div className="h-72 lg:h-80 relative">
-                  {!isLoaded ? (
+                  {useFallbackMap ? (
+                    <FallbackOsmMap
+                      center={defaultCenter}
+                      zoom={12}
+                      fitToMarkers
+                      markers={mapComplaints
+                        .filter((c) => c.location?.lat && c.location?.lng)
+                        .map((c) => ({
+                          id: c._id || c.id,
+                          lat: c.location.lat,
+                          lng: c.location.lng,
+                          color:
+                            c.status === 'Resolved'
+                              ? 'green'
+                              : c.severity === 'High'
+                                ? 'red'
+                                : 'amber',
+                          title: c.problemType,
+                          data: c,
+                        }))}
+                      onMarkerClick={(m) => setSelectedMarker(m.data)}
+                    >
+                      {selectedMarker && (
+                        <div className="absolute top-3 left-3 right-12 max-w-[230px] rounded-xl bg-white/95 backdrop-blur-xs border border-gray-200 shadow-lg p-3 font-sans">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-bold text-gray-900 text-xs capitalize m-0 truncate">
+                              {selectedMarker.problemType}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedMarker(null)}
+                              className="text-gray-400 hover:text-gray-700 text-xs leading-none px-1"
+                              aria-label="Close popup"
+                            >
+                              ×
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-gray-500 mt-0.5 mb-2">
+                            {selectedMarker.severity} · {selectedMarker.status}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/details/${selectedMarker.id || selectedMarker._id}`)}
+                            className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            Open case dossier →
+                          </button>
+                        </div>
+                      )}
+                    </FallbackOsmMap>
+                  ) : !isLoaded ? (
                     <div className="w-full h-full shimmer" />
                   ) : (
                     <GoogleMap

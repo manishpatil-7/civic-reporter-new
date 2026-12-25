@@ -12,6 +12,8 @@ import { NotificationListSkeleton } from './Skeletons';
 import { CIVIC_EASE, TIMINGS, dropdownMotion } from '../utils/motion';
 import toast from 'react-hot-toast';
 
+const failedNotifUids = new Set();
+
 const Navbar = () => {
   const { user, userData, loading: authLoading, isAdmin, logout } = useAuth();
   const { language, currentLangObj, languages, setLanguage, changeLanguage, t } = useTranslation();
@@ -35,11 +37,16 @@ const Navbar = () => {
   }, []);
 
   useEffect(() => {
-    notifPollingPausedRef.current = false;
+    notifPollingPausedRef.current = Boolean(user?.uid && failedNotifUids.has(user.uid));
     if (authLoading || !user) {
-      if (!user) setNotifications([]);
+      if (!user) {
+        failedNotifUids.clear();
+        setNotifications([]);
+      }
       return;
     }
+
+    if (notifPollingPausedRef.current) return;
 
     fetchNotifications(true);
     const interval = setInterval(() => {
@@ -80,6 +87,7 @@ const Navbar = () => {
     } catch (err) {
       if (err?.response?.status === 401 || err?.response?.status === 403) {
         notifPollingPausedRef.current = true;
+        if (user?.uid) failedNotifUids.add(user.uid);
       }
     } finally {
       if (isInitial) setLoadingNotifications(false);

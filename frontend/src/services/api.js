@@ -34,6 +34,7 @@ api.interceptors.response.use(
       error.response?.status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
+      !originalRequest._skipAuthRetry &&
       auth.currentUser
     ) {
       originalRequest._retry = true;
@@ -184,7 +185,7 @@ export const rejectAdminRequest = async (uid) => {
 
 export const getNotifications = async () => {
   if (!auth.currentUser) return { data: [] };
-  return await api.get('/notifications');
+  return await api.get('/notifications', { _skipAuthRetry: true });
 };
 
 export const markNotificationAsRead = async (id) => {

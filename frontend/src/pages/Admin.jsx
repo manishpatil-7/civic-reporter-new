@@ -13,9 +13,10 @@ import {
   PieChart, Pie, Cell, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, 
   BarChart, Bar, XAxis, YAxis, CartesianGrid 
 } from 'recharts';
-import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
-import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
+import { GoogleMap, InfoWindowF } from '@react-google-maps/api';
+import { useCivicGoogleMaps } from '../config/googleMaps';
 import AdvancedMarker from '../components/AdvancedMarker';
+import FallbackOsmMap from '../components/FallbackOsmMap';
 import FadeImage from '../components/FadeImage';
 import html2pdf from 'html2pdf.js';
 import PDFReport from '../components/Admin/PDFReport';
@@ -141,7 +142,7 @@ const Admin = () => {
 
   const severityValue = { High: 3, Medium: 2, Low: 1 };
 
-  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
+  const { isLoaded, useFallback: useFallbackMap } = useCivicGoogleMaps();
 
   const fetchComplaints = async () => {
     try {
@@ -1262,7 +1263,51 @@ const Admin = () => {
                 </span>
               </div>
 
-              {!isLoaded ? (
+              {useFallbackMap ? (
+                <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white shadow-sm h-[380px] sm:h-[500px] relative">
+                  <FallbackOsmMap
+                    center={defaultCenter}
+                    zoom={5}
+                    fitToMarkers
+                    markers={complaints
+                      .filter((c) => c.location?.lat && c.location?.lng)
+                      .map((c) => ({
+                        id: c.id || c._id,
+                        lat: c.location.lat,
+                        lng: c.location.lng,
+                        color:
+                          c.status === 'Resolved'
+                            ? 'green'
+                            : c.severity === 'High'
+                              ? 'red'
+                              : 'amber',
+                        title: c.problemType,
+                        data: c,
+                      }))}
+                    onMarkerClick={(m) => setSelectedMapMarker(m.data)}
+                  >
+                    {selectedMapMarker && (
+                      <div className="absolute top-3 left-3 max-w-[230px] rounded-xl bg-white/95 backdrop-blur-xs border border-gray-200 shadow-lg p-3 text-gray-900">
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <p className="font-bold text-sm capitalize truncate">{selectedMapMarker.problemType}</p>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMapMarker(null)}
+                            className="text-gray-400 hover:text-gray-700 text-xs leading-none px-1"
+                            aria-label="Close popup"
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <p className="text-xs text-gray-600 truncate">{selectedMapMarker.locationAddress}</p>
+                        <div className="mt-2 text-xs font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 inline-block">
+                          {selectedMapMarker.status}
+                        </div>
+                      </div>
+                    )}
+                  </FallbackOsmMap>
+                </div>
+              ) : !isLoaded ? (
                 <MapPanelSkeleton heightClass="h-[380px] sm:h-[500px]" />
               ) : (
                 <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white shadow-sm h-[380px] sm:h-[500px] relative">

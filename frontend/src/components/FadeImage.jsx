@@ -1,5 +1,8 @@
 import { useState } from 'react';
 
+const DEAD_SEED_IMAGE_PATTERN =
+  /^https?:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/sample_(?:pothole|garbage|streetlight|road|water)\.(?:jpg|jpeg|png|webp)$/i;
+
 /**
  * Image component with 200ms fade-in transition, smooth shimmer placeholder
  * while loading, and graceful fallback slot.
@@ -16,7 +19,7 @@ const FadeImage = ({
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
 
-  if (!src || errored) {
+  if (!src || errored || DEAD_SEED_IMAGE_PATTERN.test(src)) {
     return fallback ? (
       <div className={`w-full h-full ${containerClassName}`} onClick={onClick}>
         {fallback}

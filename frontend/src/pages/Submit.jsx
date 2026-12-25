@@ -18,9 +18,10 @@ import { useTranslation } from '../context/LanguageContext';
 import useUserLocation from '../hooks/useLocation';
 import exifr from 'exifr';
 import { getDepartment } from '../utils/departments';
-import { GoogleMap, useJsApiLoader } from '@react-google-maps/api';
-import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
+import { GoogleMap } from '@react-google-maps/api';
+import { useCivicGoogleMaps } from '../config/googleMaps';
 import AdvancedMarker from '../components/AdvancedMarker';
+import FallbackOsmMap from '../components/FallbackOsmMap';
 import html2pdf from 'html2pdf.js';
 import { copyToClipboard } from '../utils/clipboard';
 import {
@@ -148,7 +149,7 @@ const Submit = () => {
 
   const [mapInstance, setMapInstance] = useState(null);
 
-  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
+  const { isLoaded, useFallback: useFallbackMap } = useCivicGoogleMaps();
 
   const pdfRef = useRef();
 
@@ -1123,7 +1124,31 @@ const Submit = () => {
                     <span>Exact Location</span>
                   </label>
                   <div className="bg-gray-50 rounded-2xl border border-gray-200 overflow-hidden relative h-[240px] sm:h-[300px]">
-                    {!isLoaded ? (
+                    {useFallbackMap ? (
+                      <FallbackOsmMap
+                        center={markerPos || mapCenter}
+                        zoom={15}
+                        interactivePin
+                        markers={
+                          markerPos
+                            ? [
+                                {
+                                  id: 'submit-pin',
+                                  lat: markerPos.lat,
+                                  lng: markerPos.lng,
+                                  color: 'emerald',
+                                  title: 'Selected issue location (drag or click map to adjust)',
+                                },
+                              ]
+                            : []
+                        }
+                        onPinChange={({ lat, lng }) =>
+                          onMarkerDragEnd({
+                            latLng: { lat: () => lat, lng: () => lng },
+                          })
+                        }
+                      />
+                    ) : !isLoaded ? (
                       <div className="w-full h-full shimmer" />
                     ) : (
                       <GoogleMap
@@ -1136,7 +1161,7 @@ const Submit = () => {
                         {markerPos && mapInstance && <AdvancedMarker map={mapInstance} position={markerPos} draggable={true} onDragEnd={onMarkerDragEnd} />}
                       </GoogleMap>
                     )}
-                    <div className="absolute top-3 left-3 right-3 bg-white/95 backdrop-blur-xs p-2.5 rounded-xl border border-gray-200 shadow-xs flex items-start gap-2 text-gray-900">
+                    <div className="absolute top-3 left-3 right-3 z-20 bg-white/95 backdrop-blur-xs p-2.5 rounded-xl border border-gray-200 shadow-xs flex items-start gap-2 text-gray-900 pointer-events-none">
                       <MapPin className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                       <span className="flex-1 min-w-0 font-semibold text-xs line-clamp-2">
                         {authorityInfo?.displayAddress || location.address || "Drag marker to adjust location"}

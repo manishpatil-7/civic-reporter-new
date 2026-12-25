@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GoogleMap, useJsApiLoader } from '@react-google-maps/api';
-import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
+import { GoogleMap } from '@react-google-maps/api';
+import { useCivicGoogleMaps } from '../config/googleMaps';
 import toast from 'react-hot-toast';
 import AdvancedMarker from '../components/AdvancedMarker';
+import FallbackOsmMap from '../components/FallbackOsmMap';
 import FadeImage from '../components/FadeImage';
 import { ComplaintDetailsSkeleton } from '../components/Skeletons';
 import { getComplaintById, upvoteComplaint } from '../services/api';
@@ -161,7 +162,7 @@ const Details = () => {
   const [mapInstance, setMapInstance] = useState(null);
   const pdfRef = useRef();
 
-  const { isLoaded: isMapLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
+  const { isLoaded: isMapLoaded, useFallback: useFallbackMap } = useCivicGoogleMaps();
 
   // Heart Burst Animation Component
   const HeartBurst = ({ x, y }) => {
@@ -790,7 +791,25 @@ const Details = () => {
 
             {/* Map Frame (Matches photo container height) */}
             <div className="relative h-[240px] sm:h-[340px] lg:h-[360px] w-full overflow-hidden bg-gray-100">
-              {!isMapLoaded ? (
+              {useFallbackMap ? (
+                <FallbackOsmMap
+                  center={coords || { lat: 16.705, lng: 74.2433 }}
+                  zoom={14}
+                  markers={
+                    coords
+                      ? [
+                          {
+                            id: complaint.id || complaint._id || 'detail-pin',
+                            lat: coords.lat,
+                            lng: coords.lng,
+                            color: complaint.status === 'Resolved' ? 'green' : 'emerald',
+                            title: complaint.problemType,
+                          },
+                        ]
+                      : []
+                  }
+                />
+              ) : !isMapLoaded ? (
                 <div className="w-full h-full shimmer" />
               ) : (
                 <GoogleMap
