@@ -445,10 +445,10 @@ const Dashboard = () => {
                         mapComplaints.map((c) => {
                           const icon =
                             c.status === 'Resolved'
-                              ? 'http://maps.google.com/mapfiles/ms/icons/green-dot.png'
+                              ? 'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
                               : c.severity === 'High'
-                                ? 'http://maps.google.com/mapfiles/ms/icons/red-dot.png'
-                                : 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
+                                ? 'https://maps.google.com/mapfiles/ms/icons/red-dot.png'
+                                : 'https://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
                           return (
                             c.location?.lat && (
                               <AdvancedMarker

@@ -39,9 +39,10 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         const freshToken = await auth.currentUser.getIdToken(true);
-        if (freshToken) {
+        const freshAuth = freshToken ? `Bearer ${freshToken}` : null;
+        if (freshAuth && originalRequest.headers?.Authorization !== freshAuth) {
           originalRequest.headers = originalRequest.headers || {};
-          originalRequest.headers.Authorization = `Bearer ${freshToken}`;
+          originalRequest.headers.Authorization = freshAuth;
           return api(originalRequest);
         }
       } catch {
