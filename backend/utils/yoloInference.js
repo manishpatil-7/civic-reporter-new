@@ -24,7 +24,7 @@ let requestIdCounter = 0;
  * Initializes and manages a persistent in-memory YOLO worker.
  * Eliminates cold-start PyTorch import overhead.
  */
-function initWorker() {
+export function initWorker() {
   if (workerProcess && !workerProcess.killed) return;
 
   const pythonCmd = process.platform === "win32" ? "python" : "python3";
@@ -83,12 +83,22 @@ function initWorker() {
  */
 async function runWorkerInference({ imagePath, modelType, confidenceThreshold }) {
   initWorker();
+
+  // If worker process is still booting, wait up to 3.5s for ready signal
+  if (!workerReady) {
+    const startWait = Date.now();
+    while (!workerReady && Date.now() - startWait < 3500) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
   const id = `req_${++requestIdCounter}_${Date.now()}`;
   return new Promise((resolve, reject) => {
+    const timeoutMs = INFERENCE_CONFIG.workerTimeoutMs || 8000;
     const timer = setTimeout(() => {
       pendingRequests.delete(id);
-      reject(new Error("Worker inference timeout after 30s"));
-    }, 30000);
+      reject(new Error(`Worker inference timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
 
     pendingRequests.set(id, {
       resolve: (data) => {
@@ -179,7 +189,7 @@ async function runCliInference({ imagePath, modelType, confidenceThreshold }) {
 
   try {
     const { stdout, stderr } = await execFileAsync(pythonCmd, args, {
-      timeout: INFERENCE_CONFIG.cliTimeoutMs || 65000,
+      timeout: INFERENCE_CONFIG.cliTimeoutMs || 12000,
       maxBuffer: 1024 * 1024 * 10,
     });
     if (stderr) {
@@ -353,4 +363,5 @@ export default {
   runYoloInference,
   checkYoloServiceHealth,
   checkLocalModelsAvailable,
+  initWorker,
 };

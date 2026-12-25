@@ -8,6 +8,7 @@ import {
   ShieldCheck, ArrowLeft, RefreshCw, Leaf
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { pageTransition, tabPanelTransition, accordionMotion, CIVIC_EASE } from '../utils/motion';
 
 /* ---- Password Strength ---- */
 const PasswordStrength = ({ password }) => {
@@ -57,7 +58,6 @@ const Signup = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
 
   // OTP states
   const [step, setStep] = useState(1); // 1 = form, 2 = OTP verify
@@ -164,30 +164,34 @@ const Signup = () => {
   const formatTime = (s) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <motion.div
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen flex bg-[var(--color-canvas)] pt-16"
+    >
       {/* Left Side - Value Prop & Social Proof */}
-      <div className="hidden lg:flex w-1/2 bg-emerald-800 p-12 flex-col justify-between relative overflow-hidden">
-        {/* Abstract Background Shapes */}
-        <div className="absolute -top-24 -left-24 w-96 h-96 bg-emerald-700/50 rounded-full blur-3xl"></div>
-        <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-900/40 rounded-full blur-3xl translate-x-1/3 translate-y-1/3"></div>
+      <div className="hidden lg:flex w-1/2 bg-[var(--color-brand-800)] p-12 flex-col justify-between relative overflow-hidden">
+        <div className="absolute -top-24 -left-24 w-96 h-96 bg-emerald-700/40 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 right-0 w-[460px] h-[460px] bg-emerald-950/35 rounded-full blur-3xl translate-x-1/3 translate-y-1/3 pointer-events-none" />
 
-        <div className="relative z-10">
-          <Link to="/" className="inline-flex items-center gap-2 mb-16">
-            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-              <Leaf className="w-6 h-6 text-emerald-700" />
+        <div className="relative z-10 pt-4">
+          <Link to="/" className="inline-flex items-center gap-2.5 mb-14">
+            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-xs">
+              <Leaf className="w-5 h-5 text-[var(--color-brand-700)]" />
             </div>
-            <span className="text-2xl font-bold text-white tracking-tight">Civic Reporter</span>
+            <span className="font-display text-xl font-bold text-white tracking-tight">Civic Reporter</span>
           </Link>
 
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.24, ease: CIVIC_EASE }}
           >
-            <h1 className="text-4xl md:text-5xl font-extrabold text-white leading-tight mb-6">
+            <h1 className="font-display text-4xl xl:text-5xl font-bold text-white leading-[1.15] tracking-[-0.025em] mb-5">
               Real impact. <br /> Better neighborhoods.
             </h1>
-            <p className="text-emerald-100 text-lg max-w-md leading-relaxed">
+            <p className="text-emerald-100/90 text-base xl:text-lg max-w-md leading-relaxed">
               Report civic issues instantly, track their progress, and build a better community together with transparency and accountability.
             </p>
           </motion.div>
@@ -195,53 +199,46 @@ const Signup = () => {
 
         {/* Trust Stats Card */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
+          transition={{ duration: 0.24, delay: 0.08, ease: CIVIC_EASE }}
           className="relative z-10 bg-white/10 backdrop-blur-md border border-white/20 p-6 rounded-2xl max-w-sm"
         >
-          <div className="flex items-center gap-4 mb-4">
-            <div className="w-12 h-12 bg-yellow-400/20 rounded-full flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-yellow-400" />
+          <div className="flex items-center gap-4 mb-3.5">
+            <div className="w-11 h-11 bg-yellow-400/20 rounded-xl flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-yellow-300" />
             </div>
             <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold text-white">Join Us</span>
-              </div>
-              <p className="text-emerald-100 text-sm flex items-center gap-1">
-                 Trusted by Citizens
+              <div className="font-display text-xl font-bold text-white">Join Civic Clarity</div>
+              <p className="text-emerald-100 text-xs flex items-center gap-1 mt-0.5">
+                Verified Citizen Reporting
               </p>
             </div>
           </div>
-          <p className="text-emerald-50 text-sm italic">
-            "We are making our city better, one report at a time."
+          <p className="text-emerald-50/90 text-sm italic leading-relaxed">
+            &ldquo;We are making our city cleaner and safer, one verified report at a time.&rdquo;
           </p>
         </motion.div>
       </div>
 
       {/* Right Side - Signup Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 md:p-12 relative">
-      <motion.div
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.4 }}
-        className="w-full max-w-md"
-      >
-        <div className="bg-white border border-gray-200 rounded-2xl shadow-sm p-8">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 md:p-12">
+        <div className="w-full max-w-md">
+          <div className="bg-white border border-[var(--color-border)] rounded-2xl shadow-sm p-5 sm:p-8">
 
           {/* Header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex w-14 h-14 bg-emerald-100 rounded-2xl items-center justify-center mb-4">
+          <div className="text-center mb-6">
+            <div className="inline-flex w-12 h-12 bg-[var(--color-brand-050)] border border-[#D4ECE1] rounded-2xl items-center justify-center mb-3.5">
               {step === 1 ? (
-                <Leaf className="w-7 h-7 text-emerald-600" />
+                <Leaf className="w-6 h-6 text-[var(--color-brand-700)]" />
               ) : (
-                <ShieldCheck className="w-7 h-7 text-emerald-600" />
+                <ShieldCheck className="w-6 h-6 text-[var(--color-brand-700)]" />
               )}
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-1">
+            <h1 className="font-display text-2xl font-bold text-gray-900 mb-1">
               {step === 1 ? 'Create account' : 'Verify your email'}
             </h1>
-            <p className="text-sm text-gray-500">
+            <p className="text-xs sm:text-sm text-[var(--color-text-muted)] break-words">
               {step === 1
                 ? 'Join Civic Reporter — help make your city better'
                 : `Enter the 6-digit OTP sent to ${email}`}
@@ -252,25 +249,35 @@ const Signup = () => {
           <AnimatePresence mode="wait">
             {error && (
               <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="bg-red-50 border border-red-200 rounded-xl p-3.5 mb-5 flex items-center gap-3"
+                variants={accordionMotion}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="bg-red-50 border border-red-200 rounded-xl p-3.5 mb-5 flex items-center gap-3 overflow-hidden"
               >
-                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                <p className="text-sm text-red-700">{error}</p>
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <p className="text-xs sm:text-sm text-red-800">{error}</p>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Step 1: Registration Form */}
+          {/* Step 1 & Step 2 with crisp transition */}
+          <AnimatePresence mode="wait">
           {step === 1 && (
-            <form onSubmit={handleSendOTP} className="space-y-5">
+            <motion.form
+              key="signup-step1"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              onSubmit={handleSendOTP}
+              className="space-y-4 sm:space-y-5"
+            >
               {/* Name */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="name">Full name</label>
+                <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5" htmlFor="name">Full name</label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     id="name"
                     type="text"
@@ -278,16 +285,16 @@ const Signup = () => {
                     onChange={e => setName(e.target.value)}
                     required
                     placeholder="Your full name"
-                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                    className="civic-input w-full pl-10 pr-4 py-3 rounded-xl text-sm"
                   />
                 </div>
               </div>
 
               {/* Email */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="email">Email address</label>
+                <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5" htmlFor="email">Email address</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     id="email"
                     type="email"
@@ -295,16 +302,16 @@ const Signup = () => {
                     onChange={e => setEmail(e.target.value)}
                     required
                     placeholder="you@example.com"
-                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                    className="civic-input w-full pl-10 pr-4 py-3 rounded-xl text-sm"
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="password">Password</label>
+                <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5" htmlFor="password">Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
@@ -312,12 +319,12 @@ const Signup = () => {
                     onChange={e => setPassword(e.target.value)}
                     required
                     placeholder="Minimum 6 characters"
-                    className="w-full pl-10 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                    className="civic-input w-full pl-10 pr-11 py-3 rounded-xl text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-1 cursor-pointer"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -329,7 +336,7 @@ const Signup = () => {
               <button
                 type="submit"
                 disabled={otpSending}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all duration-200 shadow-sm hover:shadow-md"
+                className="civic-btn w-full min-h-[46px] flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-xs cursor-pointer"
               >
                 {otpSending ? (
                   <>
@@ -343,47 +350,55 @@ const Signup = () => {
                   </>
                 )}
               </button>
-            </form>
+            </motion.form>
           )}
 
-          {/* Step 2: OTP Verification */}
+          {/* Step 2: OTP Verification — fits cleanly down to 320px */}
           {step === 2 && (
-            <div className="space-y-6">
+            <motion.div
+              key="signup-step2"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-5"
+            >
               <div>
-                <p className="text-sm text-gray-600 text-center mb-4">
+                <p className="text-xs sm:text-sm text-gray-600 text-center mb-4">
                   Enter the 6-digit code we sent to{' '}
-                  <span className="font-semibold text-gray-900">{email}</span>
+                  <span className="font-semibold text-gray-900 break-all">{email}</span>
                 </p>
-                <div className="flex justify-center gap-2">
+                <div className="flex justify-center gap-1.5 sm:gap-2">
                   {otp.map((digit, index) => (
                     <input
                       key={index}
                       ref={el => (otpRefs.current[index] = el)}
                       type="text"
                       inputMode="numeric"
+                      aria-label={`OTP digit ${index + 1}`}
                       maxLength={1}
                       value={digit}
                       onChange={e => handleOtpChange(index, e.target.value)}
                       onKeyDown={e => handleOtpKeyDown(index, e)}
                       onPaste={index === 0 ? handleOtpPaste : undefined}
-                      className="w-11 h-12 text-center text-lg font-bold text-gray-900 bg-gray-50 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                      className="w-9 h-11 sm:w-11 sm:h-12 text-center text-base sm:text-lg font-bold text-gray-900 bg-gray-50 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-[var(--color-brand-600)] focus:ring-2 focus:ring-emerald-500/20 transition-all"
                     />
                   ))}
                 </div>
               </div>
 
-              {/* Countdown */}
               {countdown > 0 && (
-                <p className="text-center text-sm text-gray-500">
-                  Resend OTP in <span className="font-semibold text-emerald-600">{formatTime(countdown)}</span>
+                <p className="text-center text-xs sm:text-sm text-gray-500">
+                  Resend OTP in <span className="font-semibold text-emerald-700 tabular-nums">{formatTime(countdown)}</span>
                 </p>
               )}
 
               {countdown === 0 && (
                 <button
+                  type="button"
                   onClick={handleResendOTP}
                   disabled={otpSending}
-                  className="flex items-center justify-center gap-2 w-full py-2 text-sm text-emerald-600 hover:text-emerald-700 font-medium transition-colors disabled:opacity-50"
+                  className="flex items-center justify-center gap-2 w-full py-2 text-sm text-emerald-700 hover:text-emerald-800 font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Resend OTP</span>
@@ -391,9 +406,10 @@ const Signup = () => {
               )}
 
               <button
+                type="button"
                 onClick={handleVerifyAndSignup}
                 disabled={otpVerifying || otp.join('').length !== 6}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all duration-200 shadow-sm hover:shadow-md"
+                className="civic-btn w-full min-h-[46px] flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-xs cursor-pointer"
               >
                 {otpVerifying ? (
                   <>
@@ -409,30 +425,32 @@ const Signup = () => {
               </button>
 
               <button
+                type="button"
                 onClick={() => { setStep(1); setError(''); setOtp(['','','','','','']); }}
-                className="flex items-center justify-center gap-1.5 w-full text-sm text-gray-500 hover:text-gray-700 transition-colors"
+                className="flex items-center justify-center gap-1.5 w-full text-sm text-gray-500 hover:text-gray-800 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to registration</span>
               </button>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
           {/* Footer */}
           {step === 1 && (
             <div className="mt-6 pt-5 border-t border-gray-100 text-center">
               <p className="text-sm text-gray-500">
                 Already have an account?{' '}
-                <Link to="/login" className="text-emerald-600 hover:text-emerald-700 font-semibold transition-colors">
+                <Link to="/login" className="text-[var(--color-brand-700)] hover:underline font-semibold whitespace-nowrap">
                   Sign in
                 </Link>
               </p>
             </div>
           )}
+          </div>
         </div>
-      </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate, Link } from 'react-router-dom';
-import { AlertCircle, FileText, MapPin, Navigation, Building2, User, Download, CheckCircle2, ChevronRight, Globe, Shield, ChevronDown, Sparkles, ScanLine, Cpu, Zap, ArrowRight, Copy, Check } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertCircle, FileText, MapPin, Building2, Download,
+  CheckCircle2, Globe, Shield, ScanLine, Cpu, ArrowRight,
+  ArrowLeft, Copy, Check, RefreshCw
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import UploadBox from '../components/UploadBox';
-import Loader from '../components/Loader';
 import LocationDetector from '../components/LocationDetector';
 import DuplicateModal from '../components/DuplicateModal';
+import FadeImage from '../components/FadeImage';
+import { SkeletonBlock, SubmitAnalysisSkeleton } from '../components/Skeletons';
 import { analyzeImage, uploadImage, createComplaint, checkDuplicate, detectAuthority, translateLetter, checkCanSubmit, extractLocationFromImage, reverseGeocodeLocation } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../context/LanguageContext';
 import useUserLocation from '../hooks/useLocation';
 import exifr from 'exifr';
 import { getDepartment } from '../utils/departments';
@@ -16,10 +22,15 @@ import { GoogleMap, useJsApiLoader } from '@react-google-maps/api';
 import AdvancedMarker from '../components/AdvancedMarker';
 import html2pdf from 'html2pdf.js';
 import { copyToClipboard } from '../utils/clipboard';
-import { useTheme } from '../context/ThemeContext';
+import {
+  pageTransition,
+  tabPanelTransition,
+  accordionMotion,
+  CIVIC_EASE,
+} from '../utils/motion';
 
-const mapContainerStyle = { width: '100%', height: '300px', borderRadius: '1rem' };
-const defaultCenter = { lat: 28.6139, lng: 77.2090 }; // Delhi as fallback
+const mapContainerStyle = { width: '100%', height: '100%' };
+const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // India center fallback
 
 // Supported Indian languages for translation
 const LANGUAGES = [
@@ -46,9 +57,8 @@ const AUTHORITY_TYPES = [
 
 const Submit = () => {
   const navigate = useNavigate();
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const { userData } = useAuth();
+  const { language, t } = useTranslation();
   const location = useUserLocation();
 
   const [step, setStep] = useState(1);
@@ -66,6 +76,8 @@ const Submit = () => {
     department: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [submitError, setSubmitError] = useState(null);
   const [finalImageUrl, setFinalImageUrl] = useState(null);
   const [aiData, setAiData] = useState(null);
   const [mapCenter, setMapCenter] = useState(defaultCenter);
@@ -84,9 +96,48 @@ const Submit = () => {
   const [authorityOverride, setAuthorityOverride] = useState('');
 
   // Translation state
-  const [selectedLanguage, setSelectedLanguage] = useState('en');
+  const [selectedLanguage, setSelectedLanguage] = useState(language || 'en');
   const [translatedLetter, setTranslatedLetter] = useState('');
   const [translating, setTranslating] = useState(false);
+
+  // Handle language translation
+  const handleTranslate = useCallback(async (langCode, optionalText = null) => {
+    if (!langCode) return;
+    setSelectedLanguage(langCode);
+    if (langCode === 'en') {
+      setTranslatedLetter('');
+      return;
+    }
+    const letterToTranslate = optionalText || formData.formalLetter;
+    if (!letterToTranslate) return;
+
+    setTranslating(true);
+    try {
+      const res = await translateLetter(letterToTranslate, langCode);
+      if (res?.data?.translatedText) {
+        setTranslatedLetter(res.data.translatedText);
+      }
+    } catch (err) {
+      console.error('Translation failed:', err);
+      toast.error('Translation failed. Please try again.');
+    } finally {
+      setTranslating(false);
+    }
+  }, [formData.formalLetter]);
+
+  // Sync selectedLanguage whenever app language changes
+  useEffect(() => {
+    if (language && language !== selectedLanguage) {
+      handleTranslate(language);
+    }
+  }, [language, selectedLanguage, handleTranslate]);
+
+  // Auto-translate letter if formalLetter is present and non-English is selected
+  useEffect(() => {
+    if (formData.formalLetter && selectedLanguage && selectedLanguage !== 'en' && !translatedLetter && !translating) {
+      handleTranslate(selectedLanguage, formData.formalLetter);
+    }
+  }, [formData.formalLetter, selectedLanguage, translatedLetter, translating, handleTranslate]);
 
   // EXIF location detection state
   const [exifStatus, setExifStatus] = useState('idle'); // 'idle' | 'detecting' | 'found' | 'not_found' | 'error'
@@ -214,25 +265,17 @@ const Submit = () => {
     }
   };
 
-  // Handle language translation
-  const handleTranslate = async (langCode) => {
-    setSelectedLanguage(langCode);
-    if (langCode === 'en') {
-      setTranslatedLetter('');
-      return;
+  // Helper to sanitize any error message before displaying to user (prevents technical leaks)
+  const sanitizeReason = (text) => {
+    if (!text) return "Please upload a clear photo of an outdoor civic infrastructure issue.";
+    if (
+      /https?:\/\/|google|generative|error|exception|stack|503|429|500|syntax|json|undefined|null|status\s*code/i.test(
+        text
+      )
+    ) {
+      return "Image verification was unable to confirm an outdoor civic issue. Please upload a clear photo of the issue.";
     }
-    if (!formData.formalLetter) return;
-
-    setTranslating(true);
-    try {
-      const res = await translateLetter(formData.formalLetter, langCode);
-      setTranslatedLetter(res.data.translatedText);
-    } catch (err) {
-      console.error('Translation failed:', err);
-      toast.error('Translation failed. Please try again.');
-    } finally {
-      setTranslating(false);
-    }
+    return text;
   };
 
   const handleUpload = async (uploadedFile, url) => {
@@ -363,7 +406,7 @@ const Submit = () => {
       // ✅ IMAGE VALIDATION CHECK
       if (data.imageValidation && !data.imageValidation.isValid) {
         setImageValidation(data.imageValidation);
-        toast.error(`❌ Invalid image: ${data.imageValidation.reason}`, { duration: 6000 });
+        toast.error(`❌ Invalid image: ${sanitizeReason(data.imageValidation.reason)}`, { duration: 6000 });
         setStep(1);
         return;
       }
@@ -371,12 +414,12 @@ const Submit = () => {
 
       // Show toast if AI returned a fallback response (API quota/key issue)
       if (data.aiFallback) {
-        toast('⚠️ AI analysis temporarily unavailable. A template complaint has been generated — please review and edit.', { icon: '🤖', duration: 6000 });
+        toast('⚠️ AI analysis temporarily unavailable. A template complaint has been generated: please review and edit.', { icon: '🤖', duration: 6000 });
         setFormData({
           problemType: data.problemType || 'other',
           severity: data.severity || 'Medium',
           formalLetter: data.formalLetter || '',
-          description: data.description || 'AI unavailable — please describe the issue manually',
+          description: data.description || 'AI unavailable: please describe the issue manually',
           department: getDepartment(data.problemType || 'other'),
         });
       } else if (
@@ -400,6 +443,11 @@ const Submit = () => {
           description: data.description || "Issue reported by user",
           department: getDepartment(data.problemType),
         });
+      }
+
+      // If a non-English language is selected, auto-translate immediately
+      if (selectedLanguage && selectedLanguage !== 'en' && data.formalLetter) {
+        handleTranslate(selectedLanguage, data.formalLetter);
       }
 
       // Wait for EXIF to finish before duplicates check (uses the best location)
@@ -438,12 +486,29 @@ const Submit = () => {
         setDuplicateWarning(null);
       }
 
+      setAnalysisError(null);
       setStep(3);
     } catch (err) {
-      console.error(err);
-      toast.error('Error analyzing image: ' + (err.response?.data?.message || err.message));
+      console.error("Image analysis error:", err);
+      setAnalysisError('Unable to complete automatic AI analysis right now. You can retry or review details manually.');
+      toast.error('Unable to complete image analysis. Please retry or continue manually.');
       setStep(1);
     }
+  };
+
+  const handleManualContinue = () => {
+    setAnalysisError(null);
+    setAiData((prev) => prev || { aiFallback: true, confidence: 0 });
+    setFormData((prev) => ({
+      problemType: prev.problemType || '',
+      severity: prev.severity || 'Medium',
+      description: prev.description || '',
+      department: prev.department || 'General Municipal Department',
+      formalLetter:
+        prev.formalLetter ||
+        `To,\n${authorityInfo?.authorityTitle || 'The Concerned Civic Officer'},\n${authorityInfo?.authorityBody || 'Municipal Authority'}\n\nSubject: Urgent civic complaint regarding public infrastructure\n\nRespected Sir/Madam,\n\nI am writing to report a civic issue observed at ${authorityInfo?.displayAddress || location.address || 'the pinned location'}. Kindly inspect the attached evidence and arrange prompt remediation.\n\nThank you,\n${userData?.name || 'Concerned Citizen'}`,
+    }));
+    setStep(3);
   };
 
   const handleProblemTypeChange = (value) => {
@@ -462,6 +527,7 @@ const Submit = () => {
     e.preventDefault();
     setIsSubmitting(true);
     setRateLimitError(null);
+    setSubmitError(null);
     try {
       let resolvedImageUrl = finalImageUrl;
       if (!resolvedImageUrl || (!resolvedImageUrl.startsWith('http://') && !resolvedImageUrl.startsWith('https://'))) {
@@ -500,7 +566,7 @@ const Submit = () => {
         translatedLanguage: selectedLanguage !== 'en' ? selectedLanguage : '',
         // Pass validation data to backend
         imageValidation: imageValidation || {},
-        detections: detections || [],
+        detections: imageValidation?.detections || [],
         // Pass user's actual GPS for location verification
         userLocation: {
           lat: location.lat || 0,
@@ -517,8 +583,11 @@ const Submit = () => {
       console.error(err);
       if (err.response?.status === 429) {
         setRateLimitError(err.response.data);
+        setSubmitError(err.response.data.message || 'Daily submission limit reached.');
         toast.error(`⛔ Rate limit: ${err.response.data.message}`, { duration: 5000 });
       } else {
+        const msg = err.response?.data?.message || 'Submission failed. All your entered details have been preserved — please retry.';
+        setSubmitError(msg);
         toast.error('Failed to submit complaint');
       }
     } finally {
@@ -556,146 +625,138 @@ const Submit = () => {
     return { bg: 'bg-red-500/20', text: 'text-red-400', border: 'border-red-500/30' };
   };
 
-  const steps = ["Upload", "Analyze", "Submit"];
+  const steps = [t('submit.step1', 'Upload Photo'), t('submit.step2', 'AI Analysis'), t('submit.step3', 'Review & Submit')];
 
-  // Enhanced Stepper Component
-  const Stepper = () => {
-    return (
-      <div className="flex items-center justify-center mb-12">
-        <div className="flex items-center space-x-2 p-2 rounded-2xl border bg-white border-gray-200 shadow-sm">
-          {steps.map((s, idx) => {
-            const num = idx + 1;
-            const isActive = step === num;
-            const isCompleted = step > num;
-            
-            return (
-              <div key={s} className="flex items-center">
-                <motion.div 
-                  className="relative"
-                  whileHover={!isCompleted ? { scale: 1.02 } : {}}
-                >
-                  <div className={`relative flex items-center justify-center px-4 py-2.5 rounded-xl font-semibold text-sm transition-all ${
-                    isActive 
-                      ? 'bg-emerald-600 text-white' 
-                      : isCompleted 
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-gray-50 text-gray-400 border border-transparent'
-                  }`}>
-                    {isCompleted ? (
-                      <motion.div
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: 'spring', stiffness: 500 }}
-                      >
-                        <CheckCircle2 className="w-5 h-5" />
-                      </motion.div>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
-                          isActive ? 'bg-white/20' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          {num}
-                        </span>
-                        <span className="hidden sm:inline">{s}</span>
-                      </span>
-                    )}
-                  </div>
-                </motion.div>
-                
-                {idx < steps.length - 1 && (
-                  <motion.div 
-                    className="w-12 h-0.5 mx-2"
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: isCompleted ? 1 : 0 }}
-                    transition={{ duration: 0.5 }}
-                    style={{ originX: 0 }}
-                  >
-                    <div className={`h-full rounded-full ${
-                      isCompleted ? 'bg-emerald-500' : 'bg-gray-200'
-                    }`} />
-                  </motion.div>
+  // Refined Civic Stepper
+  const Stepper = () => (
+    <div className="flex items-center justify-center mb-8 sm:mb-10">
+      <div className="inline-flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-[var(--color-border)] bg-white shadow-xs max-w-full overflow-x-auto no-scrollbar">
+        {steps.map((s, idx) => {
+          const num = idx + 1;
+          const isActive = step === num;
+          const isCompleted = step > num;
+
+          return (
+            <div key={s} className="flex items-center shrink-0">
+              <div
+                className={`relative flex items-center justify-center px-3 sm:px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm transition-colors duration-150 ${
+                  isActive
+                    ? 'bg-[var(--color-brand-700)] text-white shadow-xs'
+                    : isCompleted
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-gray-50 text-gray-500 border border-transparent'
+                }`}
+              >
+                {isCompleted ? (
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                    <span className="hidden sm:inline">{s}</span>
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-600'
+                      }`}
+                    >
+                      {num}
+                    </span>
+                    <span className={isActive ? 'inline' : 'hidden sm:inline'}>{s}</span>
+                  </span>
                 )}
               </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
 
-  // AI Scanning Animation Component
+              {idx < steps.length - 1 && (
+                <div className="w-4 sm:w-10 h-0.5 mx-1 sm:mx-2 bg-gray-200 rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: isCompleted ? 1 : 0 }}
+                    transition={{ duration: 0.25, ease: CIVIC_EASE }}
+                    style={{ originX: 0 }}
+                    className="h-full bg-emerald-600 rounded-full"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  // AI Scanning State + Structured Review Skeleton Preview
   const AIScanningAnimation = () => {
+    const stages = [
+      'Checking photo clarity and civic relevance',
+      'Inspecting EXIF coordinates & nearby reports',
+      'Drafting formal municipal petition letter',
+    ];
+    const [stageIdx, setStageIdx] = useState(0);
+
+    useEffect(() => {
+      const timer = setInterval(() => {
+        setStageIdx((prev) => (prev + 1 < stages.length ? prev + 1 : prev));
+      }, 1800);
+      return () => clearInterval(timer);
+    }, []);
+
     return (
-      <div className="relative flex flex-col items-center">
-        {/* Image with scanning effect */}
-        <div className="relative w-64 h-64 rounded-3xl overflow-hidden shadow-md border border-gray-200 mb-8">
-          <img src={preview} className="w-full h-full object-cover" alt="Analyzing" />
-          
-          {/* Light overlay */}
-          <div className="absolute inset-0 bg-white/20 backdrop-blur-[1px]" />
-          
-          {/* Scanning line */}
-          <motion.div
-            className="absolute left-0 right-0 h-1 bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]"
-            animate={{ top: ['0%', '100%', '0%'] }}
-            transition={{ duration: 2.5, repeat: Infinity, ease: "linear" }}
-          />
-          
-          {/* Corner brackets */}
-          <div className="absolute top-4 left-4 w-8 h-8 border-t-2 border-l-2 border-emerald-500" />
-          <div className="absolute top-4 right-4 w-8 h-8 border-t-2 border-r-2 border-emerald-500" />
-          <div className="absolute bottom-4 left-4 w-8 h-8 border-b-2 border-l-2 border-emerald-500" />
-          <div className="absolute bottom-4 right-4 w-8 h-8 border-b-2 border-r-2 border-emerald-500" />
-          
-          {/* AI Status Badge */}
-          <div className="absolute top-4 left-1/2 -translate-x-1/2">
-            <motion.div 
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-white shadow-sm border border-emerald-100"
-              animate={{ opacity: [0.8, 1, 0.8] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-            >
-              <Cpu className="w-4 h-4 text-emerald-600 animate-pulse" />
-              <span className="text-xs font-bold text-emerald-800">AI Analyzing...</span>
-            </motion.div>
+      <div className="w-full max-w-4xl mx-auto space-y-6">
+        <div className="rounded-2xl border border-[var(--color-border)] bg-white p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-center gap-6">
+          <div className="relative w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden shadow-sm border border-gray-200 shrink-0 bg-gray-900">
+            {preview && <img src={preview} className="w-full h-full object-cover opacity-90" alt="Analyzing uploaded photo" />}
+            <motion.div
+              className="absolute left-0 right-0 h-0.5 bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+              animate={{ top: ['4%', '96%', '4%'] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'linear' }}
+            />
+            <div className="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-emerald-400" />
+            <div className="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-emerald-400" />
+            <div className="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-emerald-400" />
+            <div className="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-emerald-400" />
+          </div>
+
+          <div className="flex-1 min-w-0 text-center md:text-left space-y-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+              <Cpu className="w-3.5 h-3.5 text-emerald-700" />
+              <span>AI Civic Verification Active</span>
+            </div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-gray-900">
+              Analyzing Evidence & Jurisdiction...
+            </h2>
+            <div className="space-y-2 pt-1">
+              {stages.map((label, idx) => (
+                <div key={label} className="flex items-center justify-center md:justify-start gap-2.5 text-xs sm:text-sm">
+                  {idx < stageIdx ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : idx === stageIdx ? (
+                    <ScanLine className="w-4 h-4 text-emerald-700 shrink-0" />
+                  ) : (
+                    <span className="w-4 h-4 rounded-full border border-gray-300 shrink-0" />
+                  )}
+                  <span className={idx <= stageIdx ? 'text-gray-800 font-medium' : 'text-gray-400'}>
+                    {label}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-        
-        {/* Analysis text */}
-        <div className="text-center space-y-2">
-          <motion.div
-            className="flex items-center justify-center gap-2 text-emerald-700"
-            animate={{ opacity: [0.6, 1, 0.6] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          >
-            <ScanLine className="w-5 h-5" />
-            <span className="text-sm font-bold">Scanning image for issues...</span>
-          </motion.div>
-          
-          {/* Progress dots */}
-          <div className="flex items-center justify-center gap-1.5 mt-4">
-            {[0, 1, 2, 3].map((i) => (
-              <motion.div
-                key={i}
-                className="w-2 h-2 rounded-full bg-emerald-500"
-                animate={{ 
-                  scale: [1, 1.5, 1],
-                  opacity: [0.3, 1, 0.3]
-                }}
-                transition={{ 
-                  duration: 1,
-                  repeat: Infinity,
-                  delay: i * 0.15
-                }}
-              />
-            ))}
-          </div>
-        </div>
+
+        {/* Matched Step 3 skeleton so content pops in cleanly without layout jump */}
+        <SubmitAnalysisSkeleton />
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen pt-24 px-6 relative max-w-5xl mx-auto pb-24">
+    <motion.div
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen pt-20 pb-14 bg-[var(--color-canvas)]"
+    >
+      <div className="civic-container max-w-5xl">
       {/* Hidden PDF Container — always in DOM, positioned offscreen */}
       <div
         ref={pdfRef}
@@ -714,7 +775,7 @@ const Submit = () => {
       >
         <div style={{ textAlign: 'center', marginBottom: '30px', borderBottom: '2px solid #333', paddingBottom: '15px' }}>
           <h2 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '5px', color: '#1a1a1a' }}>FORMAL COMPLAINT</h2>
-          <p style={{ fontSize: '11px', color: '#666' }}>Civic Issue Report — Smart Civic Reporter</p>
+          <p style={{ fontSize: '11px', color: '#666' }}>Civic Issue Report: Civic Reporter</p>
         </div>
         
         <div style={{ whiteSpace: 'pre-wrap', marginBottom: '25px', fontSize: '13px', lineHeight: '1.8' }}>
@@ -746,15 +807,51 @@ const Submit = () => {
       {step < 4 && <Stepper />}
 
       {step === 1 && (
-        <motion.div>
-          <motion.h1 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-4xl font-extrabold mb-2 text-center text-gray-900"
-          >
-            Report an Issue
-          </motion.h1>
-          <p className="text-center mb-4 text-gray-600">Upload a photo, and our AI will document the rest.</p>
+        <div>
+          <div className="text-center mb-6 sm:mb-8">
+            <h1
+              className="font-display font-bold mb-2 text-gray-900 tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-h1)' }}
+            >
+              {t('submit.title')}
+            </h1>
+            <p className="text-sm sm:text-base text-gray-600 max-w-xl mx-auto">
+              Upload a photo, and our AI will inspect, route, and prepare your formal petition.
+            </p>
+          </div>
+
+          {/* Analysis failure recovery card preserving selected photo */}
+          {analysisError && (
+            <div className="max-w-xl mx-auto mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <h4 className="font-display text-sm sm:text-base font-bold text-amber-950">
+                  Automatic Analysis Interrupted
+                </h4>
+                <p className="text-xs sm:text-sm text-amber-900 mt-1">{analysisError}</p>
+                {preview && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {file && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpload(file)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-brand-700)] text-white text-xs font-semibold hover:bg-[var(--color-brand-800)] cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" /> Retry Analysis
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleManualContinue}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-100 cursor-pointer"
+                    >
+                      Enter Details Manually <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           
           {/* Image Validation Error Banner */}
           {imageValidation && !imageValidation.isValid && (
@@ -763,12 +860,14 @@ const Submit = () => {
               animate={{ opacity: 1, y: 0 }}
               className="max-w-xl mx-auto mb-6 bg-red-500/10 border border-red-500/30 rounded-2xl p-5 flex items-start space-x-4"
             >
-              <AlertCircle className="w-7 h-7 text-red-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-7 h-7 text-red-500 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-lg font-bold text-red-400">❌ Invalid Image Detected</h4>
-                <p className="text-sm text-red-200 mt-1">{imageValidation.reason}</p>
-                <p className="text-xs text-red-300/60 mt-2">Detected: {imageValidation.detectedContent}</p>
-                <p className="text-xs text-gray-400 mt-3">Please upload a valid civic issue image (pothole, garbage, broken streetlight, drainage, etc.)</p>
+                <h4 className="text-lg font-bold text-red-500">❌ Invalid Image Detected</h4>
+                <p className="text-sm text-red-700 mt-1 font-medium">{sanitizeReason(imageValidation.reason)}</p>
+                {imageValidation.detectedContent && !/unverified|null|undefined/i.test(imageValidation.detectedContent) && (
+                  <p className="text-xs text-red-600/80 mt-2 font-medium">Detected: {sanitizeReason(imageValidation.detectedContent)}</p>
+                )}
+                <p className="text-xs text-gray-500 mt-3">Please upload a valid civic issue image (pothole, garbage, broken streetlight, drainage, etc.)</p>
               </div>
             </motion.div>
           )}
@@ -782,9 +881,9 @@ const Submit = () => {
             >
               <AlertCircle className="w-7 h-7 text-orange-400 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-lg font-bold text-orange-400">⛔ Daily Limit Reached</h4>
-                <p className="text-sm text-orange-200 mt-1">{rateLimitError.message}</p>
-                <p className="text-xs text-gray-400 mt-2">You have submitted {rateLimitError.currentCount}/{rateLimitError.dailyLimit} complaints today. Try again tomorrow.</p>
+                <h4 className="text-lg font-bold text-orange-600">⛔ Daily Limit Reached</h4>
+                <p className="text-sm text-orange-900 mt-1 font-medium">{rateLimitError.message}</p>
+                <p className="text-xs text-gray-600 mt-2">You have submitted {rateLimitError.currentCount}/{rateLimitError.dailyLimit} complaints today. Try again tomorrow.</p>
               </div>
             </motion.div>
           )}
@@ -796,38 +895,38 @@ const Submit = () => {
               animate={{ opacity: 1, y: 0 }}
               className="max-w-xl mx-auto mb-6 bg-red-500/10 border border-red-500/30 rounded-2xl p-5 flex items-start space-x-4"
             >
-              <AlertCircle className="w-7 h-7 text-red-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-7 h-7 text-red-600 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-lg font-bold text-red-400">🚫 Account Restricted</h4>
-                <p className="text-sm text-red-200 mt-1">Your account has been restricted due to too many invalid or spam complaints.</p>
-                <p className="text-xs text-gray-400 mt-2">Contact admin to restore your submission privileges.</p>
+                <h4 className="text-lg font-bold text-red-600">🚫 Account Restricted</h4>
+                <p className="text-sm text-red-900 mt-1 font-medium">Your account has been restricted due to too many invalid or spam complaints.</p>
+                <p className="text-xs text-gray-600 mt-2">Contact admin to restore your submission privileges.</p>
               </div>
             </motion.div>
           )}
-        </motion.div>
+        </div>
       )}
 
       <AnimatePresence mode="wait">
         {step === 1 && (
           <motion.div
             key="upload"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.3 }}
+            variants={tabPanelTransition}
+            initial="initial"
+            animate="animate"
+            exit="exit"
           >
-            <UploadBox onUpload={handleUpload} />
+            <UploadBox onUpload={handleUpload} initialPreview={preview} />
           </motion.div>
         )}
 
         {step === 2 && (
           <motion.div
             key="loading"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            transition={{ duration: 0.4 }}
-            className="flex justify-center flex-col items-center mt-12"
+            variants={tabPanelTransition}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="mt-4"
           >
             <AIScanningAnimation />
           </motion.div>
@@ -836,10 +935,12 @@ const Submit = () => {
         {step === 3 && (
           <motion.form
             key="form"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            variants={tabPanelTransition}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onSubmit={handleSubmit}
-            className="p-8 rounded-3xl max-w-4xl mx-auto space-y-8 bg-white border border-gray-200 shadow-xl"
+            className="p-5 sm:p-8 rounded-2xl max-w-4xl mx-auto space-y-6 bg-white border border-[var(--color-border)] shadow-sm"
           >
             {/* Duplicate warning banner — opens the detailed modal */}
             {duplicateWarning && duplicateResults.length > 0 && (
@@ -849,16 +950,16 @@ const Submit = () => {
                 className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-start space-x-4 mb-6 shadow-lg shadow-amber-500/5 cursor-pointer hover:bg-amber-500/15 transition-all"
                 onClick={() => setShowDuplicateModal(true)}
               >
-                <AlertCircle className="w-7 h-7 text-amber-400 shrink-0 mt-0.5 animate-pulse" />
+                <AlertCircle className="w-7 h-7 text-amber-600 shrink-0 mt-0.5 animate-pulse" />
                 <div className="flex-1">
-                  <h4 className="text-lg font-bold text-amber-400">⚠️ {duplicateResults.length} Similar Complaint{duplicateResults.length !== 1 ? 's' : ''} Found</h4>
-                  <p className="text-sm text-amber-200/80 mt-1">
+                  <h4 className="text-lg font-bold text-amber-700">⚠️ {duplicateResults.length} Similar Complaint{duplicateResults.length !== 1 ? 's' : ''} Found</h4>
+                  <p className="text-sm text-amber-900 mt-1 font-medium">
                     Our AI detected existing reports that match yours ({duplicateResults[0]?.similarityPercent}% similarity). Help avoid duplicates by supporting them.
                   </p>
                   <button 
                     type="button"
                     onClick={(e) => { e.stopPropagation(); setShowDuplicateModal(true); }}
-                    className="inline-flex items-center space-x-2 mt-3 px-4 py-2 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 rounded-xl transition-all font-semibold text-sm"
+                    className="inline-flex items-center space-x-2 mt-3 px-4 py-2 bg-amber-500/20 text-amber-900 hover:bg-amber-500/30 rounded-xl transition-all font-semibold text-sm cursor-pointer"
                   >
                     <FileText className="w-4 h-4" />
                     <span>Review & Upvote Existing</span>
@@ -868,35 +969,56 @@ const Submit = () => {
             )}
 
             {/* Top Analysis Header */}
-            <div className="flex flex-col md:flex-row gap-6 mb-6 pb-6 border-b border-gray-200">
-              <div className="w-full md:w-1/4 rounded-2xl overflow-hidden shadow-md border border-gray-100 relative h-40 flex-shrink-0">
-                <img src={preview} alt="Thumb" className="w-full h-full object-cover" />
-                <div className="absolute top-2 right-2 px-2 py-1 bg-white/90 backdrop-blur text-xs font-bold rounded-lg text-emerald-700 shadow-sm border border-emerald-100">
+            <div className="flex flex-col md:flex-row gap-5 pb-6 border-b border-gray-200">
+              <div className="w-full md:w-56 aspect-[16/10] md:aspect-auto md:h-36 rounded-xl overflow-hidden border border-gray-200 relative shrink-0 bg-gray-100">
+                <FadeImage
+                  src={preview}
+                  alt="Uploaded civic evidence"
+                  containerClassName="w-full h-full"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute top-2 right-2 px-2 py-0.5 bg-white/95 text-[11px] font-bold rounded-md text-emerald-800 border border-emerald-200 shadow-xs">
                   Evidence
                 </div>
               </div>
-              <div className="flex-1 flex flex-col justify-center">
-                <h3 className={`text-3xl font-extrabold ${aiData?.aiFallback ? 'text-amber-600' : 'text-emerald-700'}`}>
-                  {aiData?.aiFallback ? 'Template Generated' : 'AI Analysis Complete'}
-                </h3>
-                {aiData?.aiFallback && (
-                  <p className="text-sm text-amber-300/80 mt-2 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4" />
-                    AI temporarily unavailable — please review and edit the details below
-                  </p>
-                )}
+              <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className={`font-display text-xl sm:text-2xl font-bold tracking-tight ${aiData?.aiFallback ? 'text-amber-700' : 'text-emerald-800'}`}>
+                      {aiData?.aiFallback ? 'Manual Review Template' : 'AI Analysis Complete'}
+                    </h2>
+                    {aiData?.aiFallback && (
+                      <p className="text-xs sm:text-sm text-amber-800 mt-1 flex items-center gap-1.5 font-medium">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>AI temporarily unavailable — please review and edit the details below</span>
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-semibold text-gray-700 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Change Photo
+                  </button>
+                </div>
+
                 {aiData && (
-                  <div className="mt-4 p-4 rounded-xl border bg-gray-50 border-gray-200 flex flex-col">
-                    <div className="flex justify-between items-end mb-2">
-                      <span className="text-sm text-gray-500 font-bold tracking-wide uppercase">Confidence Score</span>
-                      <span className="text-md font-bold text-emerald-600">{Math.round((aiData.confidence || 0) * 100)}%</span>
+                  <div className="p-3.5 rounded-xl border bg-gray-50 border-gray-200 flex flex-col">
+                    <div className="flex justify-between items-center mb-1.5">
+                      <span className="text-[11px] text-gray-500 font-bold tracking-wide uppercase">
+                        Confidence Score
+                      </span>
+                      <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
+                        {Math.round((aiData.confidence || 0) * 100)}%
+                      </span>
                     </div>
                     <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <motion.div 
+                      <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.round((aiData.confidence || 0) * 100)}%` }}
-                        transition={{ duration: 1, ease: 'easeOut' }}
-                        className="h-full bg-emerald-500 rounded-full"
+                        transition={{ duration: 0.35, ease: CIVIC_EASE }}
+                        className="h-full bg-emerald-600 rounded-full"
                       />
                     </div>
                   </div>
@@ -905,88 +1027,88 @@ const Submit = () => {
             </div>
 
             {/* ===== AUTHORITY DETECTION SECTION ===== */}
-            <div className="space-y-4">
-              <label className="block text-sm font-bold text-gray-700 flex items-center space-x-2 uppercase tracking-wider">
-                <Shield className="w-4 h-4 text-emerald-500" />
-                <span>Detected Authority</span>
+            <div className="space-y-3">
+              <label className="text-xs font-bold text-gray-700 flex items-center gap-2 uppercase tracking-wider">
+                <Shield className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('submit.authority')}</span>
               </label>
-              
+
               {authorityLoading ? (
-                <div className="p-4 rounded-xl border bg-gray-50 border-gray-200 shadow-sm flex items-center space-x-3">
-                  <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-gray-500 font-medium text-sm">Detecting local authority...</span>
+                <div className="p-4 rounded-xl border bg-gray-50 border-gray-200 space-y-2">
+                  <SkeletonBlock className="h-4 w-48 max-w-full rounded" />
+                  <SkeletonBlock className="h-3 w-72 max-w-full rounded" />
                 </div>
               ) : authorityInfo ? (
-                <motion.div 
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-3"
-                >
+                <div className="space-y-3">
                   {/* Authority Badge */}
-                  <div className="flex items-center justify-between p-4 rounded-xl border bg-emerald-50 border-emerald-200 shadow-sm">
-                    <div className="flex items-center space-x-3">
-                      <span className="text-2xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border bg-emerald-50 border-emerald-200">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <span className="text-2xl shrink-0">
                         {AUTHORITY_TYPES.find(a => a.value === authorityInfo.authorityType)?.icon || '🏛️'}
                       </span>
-                      <div>
-                        <p className="font-bold text-emerald-900 text-sm">{authorityInfo.authorityBody}</p>
-                        <p className="text-xs text-emerald-700 font-medium">
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-emerald-950 text-sm break-words">
+                          {authorityInfo.authorityBody}
+                        </p>
+                        <p className="text-xs text-emerald-800 font-medium break-words">
                           {authorityInfo.authorityTitle} • {authorityInfo.displayAddress}
                         </p>
                       </div>
                     </div>
-                    <div className="px-3 py-1 rounded-full text-xs font-bold bg-white text-emerald-700 border border-emerald-200 shadow-sm">
-                      {authorityInfo.confidence}% Confidence
+                    <div className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-white text-emerald-800 border border-emerald-200 shrink-0 tabular-nums">
+                      {authorityInfo.confidence}% Match
                     </div>
                   </div>
 
                   {/* Manual Override */}
-                  <div className="flex items-center space-x-3">
-                    <span className="text-xs text-gray-500 font-medium whitespace-nowrap">Not correct? Override:</span>
-                    <div className="flex space-x-2 flex-1">
+                  <div className="space-y-1.5">
+                    <span className="block text-xs text-gray-500 font-medium">
+                      Incorrect jurisdiction? Select authority level:
+                    </span>
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
                       {AUTHORITY_TYPES.map(({ value, label, icon }) => (
                         <button
                           key={value}
                           type="button"
                           onClick={() => handleAuthorityOverride(value)}
-                          className={`flex-1 flex items-center justify-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all border ${
-                              authorityOverride === value
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-sm'
+                          className={`flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors border cursor-pointer ${
+                            authorityOverride === value
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs'
                               : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
                           }`}
                         >
-                          <span>{icon}</span>
-                          <span className="hidden sm:inline">{label}</span>
+                          <span className="shrink-0">{icon}</span>
+                          <span className="truncate">{label}</span>
                         </button>
                       ))}
                     </div>
                   </div>
 
                   {authorityInfo.confidence < 70 && (
-                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 flex items-center space-x-2 shadow-sm">
-                      <AlertCircle className="w-4 h-4 text-orange-500 shrink-0" />
-                      <p className="text-xs text-orange-800 font-medium">Low confidence detection. Please verify the authority type above.</p>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <p className="text-xs text-amber-900 font-medium">
+                        Low confidence detection. Please verify the selected authority type above.
+                      </p>
                     </div>
                   )}
-                </motion.div>
+                </div>
               ) : (
-                <div className="p-4 rounded-xl border text-sm bg-gray-50 border-gray-200 shadow-sm text-gray-600 font-medium">
-                  Location needed to detect authority. Please enable location access.
+                <div className="p-4 rounded-xl border text-xs sm:text-sm bg-gray-50 border-gray-200 text-gray-600 font-medium">
+                  Location needed to detect authority. Drag the map pin or enable browser GPS.
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
               {/* Left Column: Metadata & Map */}
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
-                  {/* EXIF Location Detection Badge */}
                   <LocationDetector
                     status={exifStatus}
                     source={exifSource}
                     address={exifAddress}
                     onManualSelect={() => {
-                      // Reset to browser location
                       if (location.lat && location.lng) {
                         setMapCenter({ lat: location.lat, lng: location.lng });
                         setMarkerPos({ lat: location.lat, lng: location.lng });
@@ -994,17 +1116,17 @@ const Submit = () => {
                       }
                       setExifStatus('not_found');
                       setLocationSource('MANUAL');
-                      toast('📍 Drag the marker to set location manually', { icon: '👆' });
+                      toast('Drag the marker to set location manually', { icon: '📍' });
                     }}
                   />
 
-                  <label className="block text-sm font-bold text-gray-700 mb-2 mt-4 flex items-center space-x-2 uppercase tracking-wider">
-                    <MapPin className="w-4 h-4 text-emerald-500" />
+                  <label className="text-xs font-bold text-gray-700 mb-2 mt-4 flex items-center gap-2 uppercase tracking-wider">
+                    <MapPin className="w-4 h-4 text-emerald-600" />
                     <span>Exact Location</span>
                   </label>
-                  <div className="bg-gray-50 p-2 rounded-2xl border border-gray-200 shadow-sm mb-2 overflow-hidden relative">
+                  <div className="bg-gray-50 rounded-2xl border border-gray-200 overflow-hidden relative h-[240px] sm:h-[300px]">
                     {!isLoaded ? (
-                      <div className="h-[300px] w-full flex items-center justify-center bg-white/5"><Loader /></div>
+                      <div className="w-full h-full shimmer" />
                     ) : (
                       <GoogleMap
                         mapContainerStyle={mapContainerStyle}
@@ -1016,29 +1138,36 @@ const Submit = () => {
                         {markerPos && mapInstance && <AdvancedMarker map={mapInstance} position={markerPos} draggable={true} onDragEnd={onMarkerDragEnd} />}
                       </GoogleMap>
                     )}
-                    <div className="absolute top-4 left-4 right-4 bg-white/95 backdrop-blur-sm p-3 rounded-xl border border-gray-200 text-sm shadow-md flex items-start space-x-2 text-gray-900">
-                       <MapPin className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                       <span className="flex-1 font-bold text-xs">{authorityInfo?.displayAddress || location.address || "Drag marker to adjust location"}</span>
+                    <div className="absolute top-3 left-3 right-3 bg-white/95 backdrop-blur-xs p-2.5 rounded-xl border border-gray-200 shadow-xs flex items-start gap-2 text-gray-900">
+                      <MapPin className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                      <span className="flex-1 min-w-0 font-semibold text-xs line-clamp-2">
+                        {authorityInfo?.displayAddress || location.address || "Drag marker to adjust location"}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-2 uppercase tracking-wider">Problem Type</label>
-                    <input 
-                      type="text" required
-                      className="w-full border rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all font-semibold bg-white border-gray-300 text-gray-900 shadow-sm"
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
+                      {t('submit.problemType')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
                       value={formData.problemType}
                       onChange={(e) => handleProblemTypeChange(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-2 uppercase tracking-wider">Severity</label>
-                    <select 
-                      className="w-full border rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all font-semibold bg-white border-gray-300 text-gray-900 shadow-sm"
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
+                      {t('submit.severity')}
+                    </label>
+                    <select
+                      className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
                       value={formData.severity}
-                      onChange={(e) => setFormData({...formData, severity: e.target.value})}
+                      onChange={(e) => setFormData({ ...formData, severity: e.target.value })}
                     >
                       <option value="Low">Low - Not Urgent</option>
                       <option value="Medium">Medium - Needs Attention</option>
@@ -1048,13 +1177,13 @@ const Submit = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center space-x-2 uppercase tracking-wider">
-                    <Building2 className="w-4 h-4 text-emerald-500" />
-                    <span>Suggested Department</span>
+                  <label className="text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-2 uppercase tracking-wider">
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    <span>{t('submit.department')}</span>
                   </label>
-                  <input 
+                  <input
                     type="text"
-                    className="w-full border rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 bg-white border-gray-300 text-gray-900 shadow-sm font-semibold"
+                    className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
                     value={formData.department}
                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                   />
@@ -1062,16 +1191,16 @@ const Submit = () => {
               </div>
 
               {/* Right Column: Formal Letter + Language */}
-              <div className="space-y-6">
-                <div className="flex justify-between items-center mb-[-0.5rem]">
-                  <label className="block text-sm font-bold text-gray-700 flex items-center space-x-2 uppercase tracking-wider">
-                    <FileText className="w-4 h-4 text-emerald-500" />
-                    <span>Formal Complaint</span>
+              <div className="space-y-4">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <label className="text-xs font-bold text-gray-700 flex items-center gap-2 uppercase tracking-wider">
+                    <FileText className="w-4 h-4 text-emerald-600" />
+                    <span>{t('submit.formalComplaint')}</span>
                   </label>
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     onClick={downloadPDF}
-                    className="flex items-center space-x-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2 rounded-lg text-xs font-bold transition-all border border-emerald-200"
+                    className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border border-emerald-200 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download PDF</span>
@@ -1079,28 +1208,34 @@ const Submit = () => {
                 </div>
 
                 {/* English Letter */}
-                <div className="bg-gray-50 text-gray-900 p-6 rounded-xl border border-gray-200 shadow-sm overflow-hidden relative">
-                  <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
-                  <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-3">English Document</p>
+                <div className="bg-gray-50 text-gray-900 p-4 sm:p-5 rounded-xl border border-gray-200 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
+                  <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider mb-2">
+                    English Document
+                  </p>
                   <textarea
-                    value={formData.formalLetter || ""}
-                    onChange={(e) => setFormData({...formData, formalLetter: e.target.value})}
-                    rows="10"
-                    className="w-full bg-transparent border-none focus:ring-0 text-sm font-medium resize-y leading-relaxed focus:outline-none"
-                    style={{ color: '#111827' }}
+                    value={formData.formalLetter || ''}
+                    onChange={(e) => setFormData({ ...formData, formalLetter: e.target.value })}
+                    rows="9"
+                    className="w-full bg-transparent border-none text-sm font-serif text-gray-900 resize-y leading-relaxed focus:outline-none"
                   />
                 </div>
 
                 {/* Language Selector */}
-                <div className="flex items-center space-x-3">
-                  <Globe className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-xs text-gray-600 font-bold uppercase tracking-wider whitespace-nowrap">Translate to:</span>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-xs text-gray-600 font-bold uppercase tracking-wider whitespace-nowrap">
+                      {t('submit.translateTo')}
+                    </span>
+                  </div>
                   <select
+                    aria-label="Translate formal letter to regional language"
                     value={selectedLanguage}
                     onChange={(e) => handleTranslate(e.target.value)}
-                    className="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all font-semibold bg-white border-gray-300 text-gray-900 shadow-sm"
+                    className="civic-input flex-1 rounded-lg px-3 py-2 text-sm font-semibold"
                   >
-                    {LANGUAGES.map(lang => (
+                    {LANGUAGES.map((lang) => (
                       <option key={lang.code} value={lang.code}>
                         {lang.nativeName} ({lang.name})
                       </option>
@@ -1109,57 +1244,84 @@ const Submit = () => {
                 </div>
 
                 {/* Translated Letter */}
-                {selectedLanguage !== 'en' && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="overflow-hidden"
-                  >
-                    <div className="bg-[#fdfdfd] text-gray-800 p-6 rounded-xl border border-gray-200 shadow-inner overflow-hidden relative">
-                      <div className="absolute top-0 left-0 w-1 h-full bg-orange-500"></div>
-                      <p className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-3">
-                        {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} Document
-                      </p>
-                      {translating ? (
-                        <div className="flex items-center space-x-3 py-8 justify-center">
-                          <div className="w-5 h-5 border-2 border-orange-400 border-t-transparent rounded-full animate-spin"></div>
-                          <span className="text-gray-500 text-sm">Translating to {LANGUAGES.find(l => l.code === selectedLanguage)?.name}...</span>
+                <AnimatePresence>
+                  {selectedLanguage !== 'en' && (
+                    <motion.div
+                      variants={accordionMotion}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="overflow-hidden"
+                    >
+                      <div className="bg-[#fdfdfd] text-gray-800 p-4 sm:p-5 rounded-xl border border-gray-200 relative overflow-hidden">
+                        <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                          <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                            {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} Document
+                          </p>
+                          <button
+                            type="button"
+                            disabled={translating}
+                            onClick={() => handleTranslate(selectedLanguage, formData.formalLetter)}
+                            className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer disabled:opacity-50"
+                          >
+                            {translating ? 'भाषांतर होत आहे...' : 'पुन्हा भाषांतर करा / Translate'}
+                          </button>
                         </div>
-                      ) : (
-                        <textarea
-                          value={translatedLetter}
-                          onChange={(e) => setTranslatedLetter(e.target.value)}
-                          rows="8"
-                          className="w-full bg-transparent border-none focus:ring-0 text-sm font-medium resize-y leading-relaxed focus:outline-none"
-                          style={{ color: '#1a1a1a' }}
-                        />
-                      )}
-                    </div>
-                  </motion.div>
-                )}
+                        {translating ? (
+                          <div className="space-y-2.5 py-3">
+                            <SkeletonBlock className="h-3.5 w-full rounded" />
+                            <SkeletonBlock className="h-3.5 w-11/12 rounded" />
+                            <SkeletonBlock className="h-3.5 w-4/5 rounded" />
+                            <SkeletonBlock className="h-3.5 w-9/12 rounded" />
+                          </div>
+                        ) : (
+                          <textarea
+                            value={translatedLetter}
+                            onChange={(e) => setTranslatedLetter(e.target.value)}
+                            rows="7"
+                            placeholder={`येथे ${LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} भाषांतर दिसेल...`}
+                            className="font-devanagari w-full bg-transparent border-none text-sm text-gray-900 resize-y leading-relaxed focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
-            <button 
+            {submitError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs sm:text-sm text-red-800">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span className="font-medium">{submitError}</span>
+              </div>
+            )}
+
+            <button
               type="submit"
               disabled={isSubmitting}
-              className={`w-full py-4 rounded-xl text-lg font-bold flex justify-center text-white mt-8 transition-all ${
-                isSubmitting ? 'bg-gray-400 cursor-not-allowed' : 
-                duplicateWarning ? 'bg-amber-600 hover:bg-amber-700 shadow-sm' 
-                : 'bg-emerald-600 hover:bg-emerald-700 shadow-sm hover:shadow-md'
+              className={`civic-btn w-full min-h-[48px] py-3.5 rounded-xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 text-white transition-colors ${
+                isSubmitting
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : duplicateWarning
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] shadow-sm'
               }`}
             >
-              {isSubmitting ? 'Submitting to Authority...' : duplicateWarning ? 'Submit New Complaint' : 'Submit Official Complaint'}
+              {isSubmitting
+                ? (t('common.loading') || 'Submitting to Authority...')
+                : duplicateWarning
+                  ? 'Submit New Complaint'
+                  : (t('submit.submitBtn') || 'Submit Official Complaint')}
             </button>
 
-            {/* Duplicate Detection Modal */}
             <DuplicateModal
               isOpen={showDuplicateModal}
               onClose={() => setShowDuplicateModal(false)}
               similarComplaints={duplicateResults}
               onSubmitAnyway={() => {
                 setShowDuplicateModal(false);
-                // Trigger form submit programmatically
                 const fakeEvent = { preventDefault: () => {} };
                 handleSubmit(fakeEvent);
               }}
@@ -1172,69 +1334,45 @@ const Submit = () => {
         {step === 4 && (
           <motion.div
             key="success"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-            className="bg-white border border-gray-200 shadow-xl p-12 rounded-3xl max-w-xl mx-auto text-center relative overflow-hidden"
+            variants={tabPanelTransition}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="bg-white border border-[var(--color-border)] shadow-sm p-6 sm:p-10 rounded-2xl max-w-xl mx-auto text-center"
           >
-            {/* Success Icon */}
-            <motion.div 
-              initial={{ scale: 0, rotate: -180 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ type: 'spring', stiffness: 200, delay: 0.1 }}
-              className="relative w-24 h-24 mx-auto mb-6"
-            >
-              <div className="absolute inset-0 bg-emerald-100 rounded-full flex items-center justify-center">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600" />
-              </div>
-            </motion.div>
+            <div className="w-16 h-16 mx-auto mb-5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8 text-emerald-700" />
+            </div>
 
-            <motion.h2 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-4xl font-extrabold mb-3 text-gray-900"
-            >
+            <h2 className="font-display text-2xl sm:text-3xl font-bold mb-2 text-gray-900">
               Submitted Successfully
-            </motion.h2>
-            
-            <motion.p 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="text-lg text-gray-600 font-medium mb-8"
-            >
-              Thank you for helping improve your city 🙌
-            </motion.p>
-            
+            </h2>
+            <p className="text-sm sm:text-base text-gray-600 mb-6">
+              Your grievance has been logged and dispatched to the designated civic body.
+            </p>
+
             {authorityInfo && (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="border rounded-xl p-4 mb-6 text-left bg-gray-50 border-gray-200 shadow-sm"
-              >
-                <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-2">Complaint addressed to</p>
-                <p className="text-sm font-bold text-gray-900 flex items-center space-x-2">
+              <div className="border rounded-xl p-4 mb-4 text-left bg-gray-50 border-gray-200">
+                <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider mb-1.5">
+                  Complaint Addressed To
+                </p>
+                <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
                   <span>{AUTHORITY_TYPES.find(a => a.value === authorityInfo.authorityType)?.icon}</span>
                   <span>{authorityInfo.authorityBody}</span>
                 </p>
-              </motion.div>
+              </div>
             )}
 
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="border rounded-2xl p-6 text-left mb-8 bg-white border-gray-200 shadow-sm"
-            >
-              <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-4">
-                <span className="text-gray-600 font-bold uppercase tracking-wider text-xs">Complaint ID</span>
-                <div className="flex items-center border rounded-lg overflow-hidden shadow-inner bg-gray-50 border-gray-200">
-                  <div className="px-4 py-2 font-mono font-bold text-emerald-700 tracking-wider select-all">
+            <div className="border rounded-2xl p-4 sm:p-5 text-left mb-7 bg-white border-gray-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3.5 mb-3.5">
+                <span className="text-gray-500 font-bold uppercase tracking-wider text-xs">
+                  Complaint ID
+                </span>
+                <div className="inline-flex items-center border rounded-lg overflow-hidden bg-gray-50 border-gray-200 max-w-full">
+                  <div className="px-3 py-1.5 font-mono text-xs sm:text-sm font-bold text-emerald-800 break-all select-all">
                     #{submittedId}
                   </div>
-                  <button 
+                  <button
                     type="button"
                     onClick={() => {
                       try {
@@ -1242,53 +1380,49 @@ const Submit = () => {
                         toast.success('Complaint ID copied to clipboard!', { position: 'bottom-center' });
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
-                      } catch (err) {
-                        console.error('Failed to copy', err);
-                        toast.error('Failed to copy. Please select the text manually.');
+                      } catch {
+                        toast.error('Failed to copy. Please select text manually.');
                       }
                     }}
-                    className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-center border-l cursor-pointer border-gray-200"
-                    title="Copy to clipboard"
+                    className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-center border-l border-gray-200 cursor-pointer shrink-0"
+                    title="Copy Complaint ID"
+                    aria-label="Copy Complaint ID"
                   >
-                    {copied ? (
-                      <Check className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-4 h-4 text-emerald-600" />
-                    )}
+                    {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-emerald-700" />}
                   </button>
                 </div>
               </div>
-              <div className="flex items-start space-x-3 text-sm">
-                <MapPin className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="text-gray-700 leading-relaxed font-bold">{authorityInfo?.displayAddress || location.address || 'User Specified Location'}</span>
+              <div className="flex items-start gap-2.5 text-xs sm:text-sm">
+                <MapPin className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span className="text-gray-700 leading-relaxed font-medium break-words">
+                  {authorityInfo?.displayAddress || location.address || 'User Specified Location'}
+                </span>
               </div>
-            </motion.div>
+            </div>
 
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6 }}
-              className="flex space-x-4"
-            >
-              <button 
-                onClick={() => navigate('/dashboard')} 
-                className="flex-1 py-4 px-6 rounded-xl font-bold transition-all border bg-white hover:bg-gray-50 text-gray-800 border-gray-200 shadow-sm"
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="flex-1 min-h-[44px] py-2.5 px-5 rounded-xl font-semibold text-sm border bg-white hover:bg-gray-50 text-gray-800 border-gray-200 cursor-pointer transition-colors"
               >
                 View Dashboard
               </button>
-              
-              <button 
-                onClick={() => navigate('/my-complaints')} 
-                className="flex-1 flex items-center justify-center gap-2 py-4 px-6 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-sm group"
+
+              <button
+                type="button"
+                onClick={() => navigate('/my-complaints')}
+                className="civic-btn flex-1 min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl font-semibold text-sm bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] text-white cursor-pointer"
               >
-                Track Status
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                <span>Track Status</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-            </motion.div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </motion.div>
   );
 };
 

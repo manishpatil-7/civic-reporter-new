@@ -1,191 +1,237 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getComplaintsByUser } from '../services/api';
 import ComplaintCard from '../components/ComplaintCard';
 import EmptyState from '../components/EmptyState';
-import { FileText, Inbox, Loader2, Search, SearchX } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
+import {
+  SkeletonBlock,
+  StatsGridSkeleton,
+  ComplaintListSkeleton,
+} from '../components/Skeletons';
+import {
+  pageTransition,
+  staggerContainer,
+  fadeUpItem,
+  tabPanelTransition,
+  CIVIC_EASE,
+} from '../utils/motion';
+import { Inbox, Search, SearchX, PlusCircle } from 'lucide-react';
+
+const STATUS_TABS = ['All', 'Pending', 'In Progress', 'Resolved'];
 
 const MyComplaints = () => {
   const { user, userData } = useAuth();
   const [complaints, setComplaints] = useState([]);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
 
   useEffect(() => {
+    let active = true;
     const fetchMyComplaints = async () => {
       if (!user) return;
       try {
         const res = await getComplaintsByUser(user.uid);
-        setComplaints(res.data);
+        if (active) setComplaints(Array.isArray(res.data) ? res.data : []);
       } catch (err) {
         console.error('Error fetching my complaints:', err);
-        setError('Failed to load your complaints. Please try again.');
+        if (active) setError('Failed to load your complaints. Please try again.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchMyComplaints();
+    return () => {
+      active = false;
+    };
   }, [user]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen pt-24 px-6 max-w-7xl mx-auto pb-24">
-        {/* Header Skeleton */}
-        <div className="flex items-center space-x-4 mb-8">
-          <div className="w-14 h-14 shimmer rounded-xl"></div>
-          <div>
-            <div className="h-10 shimmer rounded w-64 mb-2"></div>
-            <div className="h-4 shimmer rounded w-48"></div>
-          </div>
-        </div>
-        
-        {/* Stats Skeleton */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
-          {[1, 2, 3, 4].map(i => (
-            <div key={i} className="p-6 rounded-2xl border bg-white shadow-sm flex flex-col items-center">
-              <div className="w-12 h-12 shimmer rounded-full mb-4"></div>
-              <div className="h-8 shimmer rounded w-16 mb-2"></div>
-              <div className="h-4 shimmer rounded w-24"></div>
-            </div>
-          ))}
-        </div>
+  const filteredComplaints = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return complaints.filter((c) => {
+      if (statusFilter !== 'All' && c.status !== statusFilter) return false;
+      if (!query) return true;
+      const cid = String(c.id || c._id || '').toLowerCase();
+      const type = String(c.problemType || '').toLowerCase();
+      const addr = String(c.locationAddress || '').toLowerCase();
+      return cid.includes(query) || type.includes(query) || addr.includes(query);
+    });
+  }, [complaints, searchTerm, statusFilter]);
 
-        {/* Complaints Skeleton */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="p-5 rounded-2xl border bg-white shadow-sm flex flex-col gap-4">
-              <div className="h-48 shimmer rounded-xl w-full"></div>
-              <div className="flex gap-2">
-                <div className="w-16 h-6 shimmer rounded-full"></div>
-                <div className="w-20 h-6 shimmer rounded-full"></div>
-              </div>
-              <div className="space-y-2">
-                <div className="h-5 shimmer rounded w-3/4"></div>
-                <div className="h-4 shimmer rounded w-1/2"></div>
-              </div>
-              <div className="mt-2 flex items-center justify-between">
-                <div className="w-24 h-4 shimmer rounded"></div>
-                <div className="w-8 h-8 shimmer rounded-full"></div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  const filteredComplaints = complaints.filter(c => 
-    (c.id || c._id).toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const totalCount = complaints.length;
+  const pendingCount = complaints.filter((c) => c.status === 'Pending').length;
+  const progressCount = complaints.filter((c) => c.status === 'In Progress').length;
+  const resolvedCount = complaints.filter((c) => c.status === 'Resolved').length;
 
   return (
-    <div className="min-h-screen pt-24 px-6 max-w-7xl mx-auto pb-24">
-      {/* Header */}
-      <div className="flex items-center space-x-4 mb-8">
-        <div className="p-3 bg-purple-500/20 rounded-xl border border-purple-500/30">
-          <FileText className="w-8 h-8 text-purple-400" />
-        </div>
-        <div>
-          <h1 className={`text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-gray-900'}`}>
-            My <span className="text-gradient">Complaints</span>
-          </h1>
-          <p className={`mt-1 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-            Track the status of issues you've reported, {userData?.name || 'User'}.
-          </p>
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="mb-8">
-        <div className="relative max-w-md">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Search className="w-5 h-5 text-gray-400" />
+    <motion.div
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen pt-20 pb-14 bg-[var(--color-canvas)]"
+    >
+      <div className="civic-container">
+        {/* ── PAGE HEADER ───────────────────────── */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pt-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-brand-600)] mb-1">
+              Citizen Grievance Registry
+            </p>
+            <h1
+              className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
+              style={{ fontSize: 'var(--text-h1)' }}
+            >
+              My Complaints
+            </h1>
+            <p className="text-sm mt-1 text-[var(--color-text-muted)]">
+              Track issues reported by {userData?.name || 'your account'}.
+            </p>
           </div>
-          <input
-            type="text"
-            className={`w-full border rounded-xl pl-10 pr-4 py-3 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-white border-gray-200 text-gray-900'}`}
-            placeholder="Search by Complaint ID..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-      </div>
 
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <div className={`p-4 text-center border rounded-2xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm'}`}>
-          <p className="text-2xl font-extrabold text-blue-400">{complaints.length}</p>
-          <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">Total Filed</p>
+          <Link
+            to="/submit"
+            className="civic-btn self-start sm:self-auto inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] text-white text-xs sm:text-sm font-semibold shadow-xs"
+          >
+            <PlusCircle className="w-4 h-4 shrink-0" />
+            <span>Report New Issue</span>
+          </Link>
         </div>
-        <div className={`p-4 text-center border rounded-2xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm'}`}>
-          <p className="text-2xl font-extrabold text-orange-400">
-            {complaints.filter(c => c.status === 'Pending').length}
-          </p>
-          <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">Pending</p>
-        </div>
-        <div className={`p-4 text-center border rounded-2xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm'}`}>
-          <p className="text-2xl font-extrabold text-sky-400">
-            {complaints.filter(c => c.status === 'In Progress').length}
-          </p>
-          <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">In Progress</p>
-        </div>
-        <div className={`p-4 text-center border rounded-2xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm'}`}>
-          <p className="text-2xl font-extrabold text-green-400">
-            {complaints.filter(c => c.status === 'Resolved').length}
-          </p>
-          <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">Resolved</p>
-        </div>
-      </div>
 
-      {/* Complaints Grid or Empty State */}
-      {error ? (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-12 text-center border border-dashed rounded-2xl ${isDark ? 'glass-panel border-red-500/30' : 'bg-white shadow-sm border-red-500/30'}`}
-        >
-          <p className="text-red-400 text-lg">{error}</p>
-        </motion.div>
-      ) : complaints.length === 0 ? (
-        <EmptyState 
-          icon={Inbox}
-          heading="No complaints yet"
-          message="You haven't reported any civic issues yet. File your first complaint today."
-          ctaText="Report Issue"
-          ctaHref="/submit"
-          isDark={isDark}
-        />
-      ) : (
-        <>
-          {filteredComplaints.length === 0 && searchTerm ? (
-            <EmptyState 
-              icon={SearchX}
-              heading="No matches found"
-              message={`No complaints found matching "${searchTerm}".`}
-              isDark={isDark}
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredComplaints.map((complaint, index) => (
-                <motion.div
-                  key={complaint.id || complaint._id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                >
-                  <ComplaintCard complaint={complaint} />
-                </motion.div>
-              ))}
+        {/* ── KPI STRIP ─────────────────────────── */}
+        {loading && complaints.length === 0 ? (
+          <StatsGridSkeleton count={4} className="mb-6" />
+        ) : (
+          <motion.div
+            variants={staggerContainer}
+            initial="initial"
+            animate="animate"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6"
+          >
+            {[
+              { label: 'Total Filed', value: totalCount,    color: 'var(--color-text)' },
+              { label: 'Pending',     value: pendingCount,  color: 'var(--color-warning)' },
+              { label: 'In Progress', value: progressCount, color: 'var(--color-info)' },
+              { label: 'Resolved',    value: resolvedCount, color: 'var(--color-success)' },
+            ].map((s) => (
+              <motion.div
+                key={s.label}
+                variants={fadeUpItem}
+                className="p-4 rounded-xl border border-[var(--color-border)] bg-white shadow-xs"
+              >
+                <div className="kpi-value tabular-nums" style={{ color: s.color }}>
+                  {s.value}
+                </div>
+                <div className="kpi-label mt-1">{s.label}</div>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+
+        {/* ── COMPACT SEARCH & STATUS TOOLBAR ──── */}
+        {!loading && complaints.length > 0 && (
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6 bg-white p-3 rounded-xl border border-[var(--color-border)] shadow-xs">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-subtle)] pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Search complaints by ID, category, or address"
+                className="civic-input w-full pl-9 pr-3 py-2 text-sm rounded-lg"
+                placeholder="Search by case ID, issue type, or location..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
             </div>
-          )}
-        </>
-      )}
-    </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {STATUS_TABS.map((status) => {
+                const active = statusFilter === status;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setStatusFilter(status)}
+                    className={`relative shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 ${
+                      active
+                        ? 'text-white'
+                        : 'text-[var(--color-text-muted)] hover:bg-gray-100'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="mycomplaints-status-pill"
+                        transition={{ duration: 0.18, ease: CIVIC_EASE }}
+                        className="absolute inset-0 rounded-lg bg-[var(--color-brand-700)]"
+                      />
+                    )}
+                    <span className="relative z-10">{status}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── CONTENT ───────────────────────────── */}
+        {loading && complaints.length === 0 ? (
+          <div className="space-y-4">
+            <SkeletonBlock className="h-14 w-full rounded-xl" />
+            <ComplaintListSkeleton
+              count={3}
+              columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+            />
+          </div>
+        ) : error ? (
+          <div className="p-5 rounded-xl border border-[#F5A09B] bg-[var(--color-danger-soft)] text-sm text-[var(--color-danger)]">
+            {error}
+          </div>
+        ) : complaints.length === 0 ? (
+          <EmptyState
+            icon={Inbox}
+            heading="No complaints yet"
+            message="You haven't reported any civic issues yet. File your first complaint to track progress."
+            ctaText="Report Issue"
+            ctaHref="/submit"
+          />
+        ) : filteredComplaints.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            heading="No matches found"
+            message={
+              searchTerm
+                ? `No complaints match "${searchTerm}" under the ${statusFilter} filter.`
+                : `You have no complaints marked "${statusFilter}".`
+            }
+            ctaText="Clear filters"
+            ctaAction={() => {
+              setSearchTerm('');
+              setStatusFilter('All');
+            }}
+          />
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={statusFilter}
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4"
+            >
+              {filteredComplaints.map((complaint) => (
+                <ComplaintCard
+                  key={complaint.id || complaint._id}
+                  complaint={complaint}
+                  showStepLabel
+                />
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        )}
+      </div>
+    </motion.div>
   );
 };
 

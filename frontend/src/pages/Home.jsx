@@ -1,387 +1,506 @@
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   Camera, MapPin, Search, CheckCircle2, ArrowRight,
   Zap, ShieldCheck, Users, TrendingUp, Clock,
   AlertTriangle, Droplets, Trash2, Lightbulb, Construction,
-  TreePine, Phone, Wifi, CircleDot
+  TreePine, Phone, Wifi, ChevronRight
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-
-/* ---- Framer Motion Variants ---- */
-const fadeInUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.23, 1, 0.32, 1] } },
-};
-
-const stagger = {
-  visible: { transition: { staggerChildren: 0.08 } },
-};
-
-/* ---- Step Data (Workflow) ---- */
-const WORKFLOW_STEPS = [
-  { icon: Camera, title: 'Capture Evidence', desc: 'Upload a photo of the civic issue. GPS or EXIF data is extracted automatically.' },
-  { icon: Zap, title: 'AI Analysis', desc: 'Our AI identifies the issue type, severity, and generates a formal complaint letter.' },
-  { icon: MapPin, title: 'Location Pinned', desc: 'Your location is used to find the exact city, ward, and jurisdiction.' },
-  { icon: Users, title: 'Authority Routed', desc: 'The complaint is directed to the correct municipal body — panchayat, council, or corporation.' },
-  { icon: Clock, title: 'Track Progress', desc: 'Get real-time status updates: Pending → In Progress → Resolved.' },
-  { icon: CheckCircle2, title: 'Issue Resolved', desc: 'Close the loop with before/after photos once the authority resolves the issue.' },
-];
-
-/* ---- Issue Categories ---- */
-const CATEGORIES = [
-  { icon: Construction, label: 'Potholes & Roads', color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
-  { icon: Trash2, label: 'Garbage & Waste', color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-200' },
-  { icon: Droplets, label: 'Drainage & Flooding', color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
-  { icon: Lightbulb, label: 'Street Lights', color: 'text-yellow-600', bg: 'bg-yellow-50', border: 'border-yellow-200' },
-  { icon: Droplets, label: 'Water Supply', color: 'text-cyan-600', bg: 'bg-cyan-50', border: 'border-cyan-200' },
-  { icon: TreePine, label: 'Parks & Trees', color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-  { icon: Phone, label: 'Public Utilities', color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200' },
-  { icon: Wifi, label: 'Other Issues', color: 'text-gray-600', bg: 'bg-gray-50', border: 'border-gray-200' },
-];
-
-/* ---- Platform Features ---- */
-const FEATURES = [
-  {
-    icon: Zap,
-    title: 'AI-Powered Analysis',
-    desc: 'Automated issue detection, severity scoring, and formal complaint letter generation in seconds.',
-    color: 'text-amber-600',
-    bg: 'bg-amber-50',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Duplicate Prevention',
-    desc: 'Semantic search detects existing complaints for the same issue, reducing redundancy.',
-    color: 'text-blue-600',
-    bg: 'bg-blue-50',
-  },
-  {
-    icon: MapPin,
-    title: 'Smart Authority Routing',
-    desc: 'GPS + jurisdiction mapping routes every complaint to the correct gram panchayat, council, or corporation.',
-    color: 'text-emerald-600',
-    bg: 'bg-emerald-50',
-  },
-  {
-    icon: TrendingUp,
-    title: 'Real-Time Status',
-    desc: 'Track every complaint from submission to resolution with a timestamped status timeline.',
-    color: 'text-purple-600',
-    bg: 'bg-purple-50',
-  },
-];
+import { useTranslation } from '../context/LanguageContext';
+import { getComplaints } from '../services/api';
+import { SkeletonBlock } from '../components/Skeletons';
+import {
+  pageTransition,
+  fadeUpItem,
+  staggerContainer,
+  buttonFeedback,
+  cardHover,
+  CIVIC_EASE,
+} from '../utils/motion';
 
 const Home = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
+
+  const [previewData, setPreviewData] = useState({
+    loading: true,
+    total: 0,
+    resolved: 0,
+    pending: 0,
+    recent: [],
+  });
+
+  useEffect(() => {
+    let active = true;
+    getComplaints()
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res.data) ? res.data : [];
+        const sorted = [...list].sort(
+          (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+        );
+        setPreviewData({
+          loading: false,
+          total: list.length,
+          resolved: list.filter((c) => c.status === 'Resolved').length,
+          pending: list.filter((c) => c.status !== 'Resolved').length,
+          recent: sorted.slice(0, 2),
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setPreviewData((prev) => ({ ...prev, loading: false }));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const workflowSteps = [
+    { icon: Camera,       title: t('howItWorks.step1Title'), desc: t('howItWorks.step1Desc') },
+    { icon: Zap,          title: t('howItWorks.step2Title'), desc: t('howItWorks.step2Desc') },
+    { icon: MapPin,       title: t('howItWorks.step3Title'), desc: t('howItWorks.step3Desc') },
+    { icon: Users,        title: t('howItWorks.step4Title'), desc: t('howItWorks.step4Desc') },
+    { icon: Clock,        title: t('howItWorks.step5Title'), desc: t('howItWorks.step5Desc') },
+    { icon: CheckCircle2, title: t('howItWorks.step6Title'), desc: t('howItWorks.step6Desc') },
+  ];
+
+  const categories = [
+    { icon: Construction, label: t('categories.potholes'),     dept: 'road' },
+    { icon: Trash2,       label: t('categories.garbage'),      dept: 'sanitation' },
+    { icon: Droplets,     label: t('categories.drainage'),     dept: 'water' },
+    { icon: Lightbulb,    label: t('categories.streetlights'), dept: 'electricity' },
+    { icon: Droplets,     label: t('categories.waterSupply'),  dept: 'water' },
+    { icon: TreePine,     label: t('categories.parks'),        dept: 'general' },
+    { icon: Phone,        label: t('categories.utilities'),    dept: 'electricity' },
+    { icon: Wifi,         label: t('categories.other'),        dept: 'general' },
+  ];
+
+  const features = [
+    { icon: Zap,         title: t('features.feat1Title'), desc: t('features.feat1Desc') },
+    { icon: ShieldCheck, title: t('features.feat2Title'), desc: t('features.feat2Desc') },
+    { icon: MapPin,      title: t('features.feat3Title'), desc: t('features.feat3Desc') },
+    { icon: TrendingUp,  title: t('features.feat4Title'), desc: t('features.feat4Desc') },
+  ];
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--color-bg-primary)' }}>
-
-      {/* ============================================================
-          HERO SECTION
-          ============================================================ */}
-      <section className="pt-28 pb-20 px-4 border-b border-gray-100">
-        <div className="max-w-4xl mx-auto text-center">
-
-          {/* Platform badge */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-sm font-semibold text-emerald-700 mb-6"
-          >
-            <CircleDot className="w-3.5 h-3.5" />
-            CivicTech Platform for India
-          </motion.div>
-
-          {/* Headline */}
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 leading-tight tracking-tight mb-5"
-          >
-            Report civic issues.{' '}
-            <span className="text-emerald-700">Route them right.</span>
-          </motion.h1>
-
-          {/* Subheadline */}
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-            className="text-lg sm:text-xl text-gray-500 max-w-2xl mx-auto mb-10 leading-relaxed"
-          >
-            Upload a photo, let AI analyze the problem, and have your complaint automatically routed
-            to the right municipal authority — with a tracking number.
-          </motion.p>
-
-          {/* CTAs */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center"
-          >
-            <button
-              onClick={() => navigate(user ? '/submit' : '/signup')}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-base rounded-xl shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
+    <motion.div
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen bg-[var(--color-canvas)]"
+    >
+      {/* ── HERO ─────────────────────────────────────────────── */}
+      <section className="pt-22 sm:pt-24 lg:pt-28 pb-12 sm:pb-16">
+        <div className="civic-container">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Left — copy + actions */}
+            <motion.div
+              variants={staggerContainer}
+              initial="initial"
+              animate="animate"
+              className="lg:col-span-7 max-w-2xl"
             >
-              <Camera className="w-5 h-5" />
-              <span>Report an Issue</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-base rounded-xl hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
-            >
-              <Search className="w-5 h-5" />
-              <span>View Live Dashboard</span>
-            </button>
-          </motion.div>
-
-          {/* Quick Info Strip */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.5 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-10 text-sm text-slate-500"
-          >
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Free to use
-            </span>
-            <span className="hidden sm:block text-slate-300">|</span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              No forms — just a photo
-            </span>
-            <span className="hidden sm:block text-slate-300">|</span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Supports 13 Indian languages
-            </span>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ============================================================
-          HOW IT WORKS
-          ============================================================ */}
-      <section className="py-20 px-4 bg-gray-50">
-        <div className="max-w-6xl mx-auto">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            variants={fadeInUp}
-            className="text-center mb-14"
-          >
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-3 block">
-              How It Works
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
-              From photo to resolution in 6 steps
-            </h2>
-            <p className="text-gray-500 max-w-xl mx-auto">
-              Civic Reporter handles the complexity — you just capture the issue.
-            </p>
-          </motion.div>
-
-          <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
-          >
-            {WORKFLOW_STEPS.map((step, i) => (
+              {/* Badge */}
               <motion.div
-                key={step.title}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.4, delay: i * 0.1 }}
+                variants={fadeUpItem}
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-5 bg-[var(--color-brand-050)] text-[var(--color-brand-700)] border border-[#C5E8D8]"
               >
-                <div className="bg-white border border-slate-100 rounded-3xl p-8 h-full flex flex-col gap-4 shadow-sm hover:shadow-md hover:-translate-y-1 hover:border-emerald-200 transition-all duration-300">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 bg-emerald-50 border border-emerald-100 rounded-2xl flex items-center justify-center shrink-0">
-                      <step.icon className="w-6 h-6 text-emerald-700" />
-                    </div>
-                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Step {i + 1}</span>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900 mb-2">{step.title}</h3>
-                    <p className="text-sm text-slate-500 leading-relaxed">{step.desc}</p>
-                  </div>
-                </div>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-brand-700)]" />
+                <span>{t('hero.badge')}</span>
               </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* ============================================================
-          WHAT CAN YOU REPORT
-          ============================================================ */}
-      <section className="py-20 px-4">
-        <div className="max-w-5xl mx-auto">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            variants={fadeInUp}
-            className="text-center mb-12"
-          >
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-3 block">
-              Issue Categories
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
-              What can you report?
-            </h2>
-            <p className="text-gray-500 max-w-xl mx-auto">
-              Any civic infrastructure or public services issue that needs government attention.
-            </p>
-          </motion.div>
+              {/* Headline */}
+              <motion.h1
+                variants={fadeUpItem}
+                className="font-display font-bold leading-[1.1] tracking-[-0.03em] text-[var(--color-text)] mb-4"
+                style={{ fontSize: 'var(--text-hero)' }}
+              >
+                {t('hero.titlePart1')}{' '}
+                <span className="text-[var(--color-brand-700)]">{t('hero.titlePart2')}</span>
+              </motion.h1>
 
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            variants={stagger}
-            className="grid grid-cols-2 sm:grid-cols-4 gap-4"
-          >
-            {CATEGORIES.map((cat) => (
-              <motion.div key={cat.label} variants={fadeInUp}>
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`w-full flex flex-col items-center gap-3 p-5 rounded-2xl border ${cat.bg} ${cat.border} hover:shadow-md hover:-translate-y-1 active:scale-95 transition-all duration-200 group`}
+              {/* Subtitle */}
+              <motion.p
+                variants={fadeUpItem}
+                className="text-sm sm:text-base leading-relaxed text-[var(--color-text-muted)] max-w-xl mb-7"
+              >
+                {t('hero.subtitle')}
+              </motion.p>
+
+              {/* CTAs */}
+              <motion.div variants={fadeUpItem} className="flex flex-wrap items-center gap-3">
+                <motion.button
+                  type="button"
+                  {...buttonFeedback}
+                  onClick={() => navigate(user ? '/submit' : '/signup')}
+                  className="civic-btn inline-flex items-center justify-center gap-2 min-h-[44px] px-5 sm:px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] shadow-sm w-full sm:w-auto"
                 >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center bg-white/80 ${cat.border} border`}>
-                    <cat.icon className={`w-5 h-5 ${cat.color}`} />
-                  </div>
-                  <span className={`text-sm font-semibold text-center leading-tight ${cat.color}`}>
-                    {cat.label}
-                  </span>
-                </button>
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>{t('hero.reportCta')}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  {...buttonFeedback}
+                  onClick={() => navigate('/dashboard')}
+                  className="civic-btn inline-flex items-center justify-center gap-2 min-h-[44px] px-5 sm:px-6 py-2.5 rounded-xl text-sm font-semibold bg-white border border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-brand-600)] hover:bg-[var(--color-brand-050)]/40 w-full sm:w-auto"
+                >
+                  <Search className="w-4 h-4 shrink-0 text-[var(--color-brand-700)]" />
+                  <span>{t('hero.dashboardCta')}</span>
+                </motion.button>
               </motion.div>
-            ))}
-          </motion.div>
+
+              {/* Trust strip */}
+              <motion.div
+                variants={fadeUpItem}
+                className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-7 text-xs text-[var(--color-text-subtle)]"
+              >
+                {[t('hero.free'), t('hero.noForms'), t('hero.supports13')].map((item, i) => (
+                  <span key={i} className="inline-flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--color-brand-600)] shrink-0" />
+                    <span>{item}</span>
+                  </span>
+                ))}
+              </motion.div>
+            </motion.div>
+
+            {/* Right — live platform registry preview card (md+ / responsive) */}
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.08, ease: CIVIC_EASE }}
+              className="lg:col-span-5"
+            >
+              <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white p-5 sm:p-6 shadow-sm space-y-4">
+                {/* Mini header */}
+                <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-[var(--color-brand-700)]">
+                      <span className="text-white font-display text-xs font-bold">CR</span>
+                    </div>
+                    <span className="font-display text-sm font-bold text-[var(--color-text)]">
+                      Civic Reporter
+                    </span>
+                  </div>
+                  <Link
+                    to="/dashboard"
+                    className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-[var(--color-success-soft)] text-[var(--color-success)] hover:bg-emerald-100 transition-colors duration-150"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                    Live Registry
+                  </Link>
+                </div>
+
+                {/* Live stat row */}
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                  {previewData.loading ? (
+                    [1, 2, 3].map((idx) => (
+                      <div key={idx} className="rounded-xl p-3 bg-[var(--color-surface-muted)] flex flex-col items-center gap-1.5">
+                        <SkeletonBlock className="h-6 w-10 rounded" />
+                        <SkeletonBlock className="h-3 w-14 rounded" />
+                      </div>
+                    ))
+                  ) : (
+                    [
+                      { label: 'Reported', value: previewData.total },
+                      { label: 'Resolved', value: previewData.resolved },
+                      { label: 'Active',   value: previewData.pending },
+                    ].map((s) => (
+                      <div key={s.label} className="rounded-xl p-3 text-center bg-[var(--color-surface-muted)] border border-gray-100">
+                        <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[var(--color-text)]">
+                          {s.value}
+                        </div>
+                        <div className="text-[11px] font-medium mt-0.5 text-[var(--color-text-subtle)]">
+                          {s.label}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Real recent reports feed (no dummy data) */}
+                <div className="space-y-2.5">
+                  {previewData.loading ? (
+                    [1, 2].map((idx) => (
+                      <div key={idx} className="rounded-xl p-3.5 flex items-center gap-3 border border-[var(--color-border)] bg-[var(--color-canvas)]">
+                        <SkeletonBlock className="w-10 h-10 rounded-lg shrink-0" />
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <SkeletonBlock className="h-3.5 w-36 max-w-full rounded" />
+                          <SkeletonBlock className="h-3 w-28 max-w-full rounded" />
+                        </div>
+                        <SkeletonBlock className="h-5 w-14 rounded-full shrink-0" />
+                      </div>
+                    ))
+                  ) : previewData.recent.length > 0 ? (
+                    previewData.recent.map((c) => {
+                      const isResolved = c.status === 'Resolved';
+                      const targetId = c.id || c._id;
+                      return (
+                        <button
+                          key={targetId}
+                          type="button"
+                          onClick={() => navigate(`/details/${targetId}`)}
+                          className="w-full text-left rounded-xl p-3.5 flex items-start gap-3 border border-[var(--color-border)] bg-[var(--color-canvas)] hover:border-[var(--color-brand-600)] hover:bg-emerald-50/30 transition-all duration-150 focus-visible:outline-none"
+                        >
+                          <div
+                            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                              isResolved
+                                ? 'bg-[var(--color-success-soft)] text-[var(--color-success)]'
+                                : 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]'
+                            }`}
+                          >
+                            {isResolved ? (
+                              <CheckCircle2 className="w-4 h-4" />
+                            ) : (
+                              <AlertTriangle className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] truncate capitalize">
+                              {c.problemType || 'Civic Issue'}
+                            </div>
+                            <div className="text-[11px] mt-0.5 text-[var(--color-text-muted)] truncate">
+                              {c.authorityBody || c.locationAddress || 'Routed to local authority'}
+                            </div>
+                          </div>
+                          <span
+                            className={`tag shrink-0 ${
+                              isResolved
+                                ? 'tag-resolved'
+                                : c.status === 'In Progress'
+                                  ? 'tag-progress'
+                                  : 'tag-pending'
+                            }`}
+                          >
+                            {c.status || 'Pending'}
+                          </span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-xl p-4 text-center border border-dashed border-[var(--color-border)] bg-[var(--color-canvas)]">
+                      <p className="text-xs font-medium text-[var(--color-text-muted)]">
+                        Connect to the live dashboard to browse municipal reports across wards.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--color-text-subtle)]">
+                  <span>Real-time municipal issue feed</span>
+                  <Link
+                    to="/dashboard"
+                    className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-700)] hover:underline"
+                  >
+                    Explore feed <ChevronRight className="w-3 h-3" />
+                  </Link>
+                </div>
+              </div>
+            </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* ============================================================
-          PLATFORM FEATURES
-          ============================================================ */}
-      <section className="py-20 px-4 bg-gray-50 border-t border-gray-100">
-        <div className="max-w-5xl mx-auto">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            variants={fadeInUp}
-            className="text-center mb-14"
-          >
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-3 block">
-              Platform Capabilities
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
-              Built for trust and accountability
-            </h2>
-            <p className="text-gray-500 max-w-xl mx-auto">
-              Every complaint is transparent, tracked, and routed to the accountable authority.
+      {/* ── HOW IT WORKS ─────────────────────────────────────── */}
+      <section className="py-12 sm:py-16 bg-white border-t border-[var(--color-border)]">
+        <div className="civic-container">
+          <div className="mb-8 sm:mb-10 max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
+              {t('howItWorks.badge', 'How It Works')}
             </p>
-          </motion.div>
+            <h2
+              className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-h2)' }}
+            >
+              {t('howItWorks.title')}
+            </h2>
+            <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+              {t('howItWorks.subtitle')}
+            </p>
+          </div>
 
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            variants={stagger}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-6"
-          >
-            {FEATURES.map(f => (
-              <motion.div key={f.title} variants={fadeInUp}>
-                <div className="bg-white border border-gray-200 rounded-2xl p-6 flex gap-4 hover:shadow-md hover:border-gray-300 hover:-translate-y-1 transition-all duration-200">
-                  <div className={`w-11 h-11 ${f.bg} rounded-xl flex items-center justify-center shrink-0`}>
-                    <f.icon className={`w-5 h-5 ${f.color}`} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            {workflowSteps.map((step, i) => (
+              <motion.div
+                key={i}
+                whileHover={cardHover}
+                className="relative p-5 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] h-full transition-colors duration-150 hover:border-[#B4D8CA]"
+              >
+                <div className="flex items-center gap-3 mb-3.5">
+                  <span className="text-xs font-mono font-bold tabular-nums text-[var(--color-brand-700)] bg-[var(--color-brand-050)] rounded-md px-2 py-0.5 border border-[#D4ECE1]">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--color-brand-050)]">
+                    <step.icon className="w-4 h-4 text-[var(--color-brand-700)]" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-gray-900 mb-1">{f.title}</h3>
-                    <p className="text-sm text-gray-500 leading-relaxed">{f.desc}</p>
-                  </div>
+                </div>
+                <h3 className="font-display text-sm sm:text-[15px] font-bold mb-1.5 text-[var(--color-text)]">
+                  {step.title}
+                </h3>
+                <p className="text-xs sm:text-[13px] leading-relaxed text-[var(--color-text-muted)]">
+                  {step.desc}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CATEGORIES ───────────────────────────────────────── */}
+      <section className="py-12 sm:py-16 bg-[var(--color-canvas)] border-t border-[var(--color-border)]">
+        <div className="civic-container">
+          <div className="mb-8 max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
+              {t('categories.badge', 'Infrastructure Scope')}
+            </p>
+            <h2
+              className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-h2)' }}
+            >
+              {t('categories.title')}
+            </h2>
+            <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+              {t('categories.subtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {categories.map((cat, i) => (
+              <motion.button
+                key={i}
+                type="button"
+                whileHover={cardHover}
+                whileTap={{ scale: 0.985 }}
+                transition={{ duration: 0.15, ease: CIVIC_EASE }}
+                onClick={() => navigate(`/dashboard?dept=${cat.dept}`)}
+                className="w-full min-h-[54px] flex items-center gap-3 px-4 py-3.5 rounded-xl border border-[var(--color-border)] bg-white hover:border-[var(--color-brand-600)] text-left shadow-xs focus-visible:outline-none group"
+              >
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--color-brand-050)] group-hover:bg-[var(--color-brand-700)] transition-colors duration-150">
+                  <cat.icon className="w-4 h-4 text-[var(--color-brand-700)] group-hover:text-white transition-colors duration-150" />
+                </div>
+                <span className="text-xs sm:text-[13px] font-semibold leading-snug text-[var(--color-text)] min-w-0 break-words flex-1">
+                  {cat.label}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-[var(--color-brand-700)] shrink-0 transition-colors duration-150" />
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── PLATFORM FEATURES ─────────────────────────────────── */}
+      <section className="py-12 sm:py-16 bg-white border-t border-[var(--color-border)]">
+        <div className="civic-container">
+          <div className="mb-8 max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
+              {t('features.badge', 'Platform Capabilities')}
+            </p>
+            <h2
+              className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-h2)' }}
+            >
+              {t('features.title')}
+            </h2>
+            <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+              {t('features.subtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            {features.map((f, i) => (
+              <motion.div
+                key={i}
+                whileHover={cardHover}
+                className="flex items-start gap-4 p-5 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] transition-colors duration-150 hover:border-[#B4D8CA]"
+              >
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-[var(--color-brand-050)] border border-[#D4ECE1]">
+                  <f.icon className="w-4.5 h-4.5 text-[var(--color-brand-700)]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-display text-sm sm:text-[15px] font-bold mb-1 text-[var(--color-text)]">
+                    {f.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] leading-relaxed text-[var(--color-text-muted)]">
+                    {f.desc}
+                  </p>
                 </div>
               </motion.div>
             ))}
-          </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* ============================================================
-          CTA SECTION
-          ============================================================ */}
-      <section className="py-24 px-4 bg-emerald-800 border-t border-emerald-900 relative overflow-hidden">
-        {/* Abstract Background Shapes */}
-        <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
-          <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] bg-emerald-700/50 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-emerald-900/40 rounded-full blur-3xl"></div>
-        </div>
-
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true }}
-          variants={fadeInUp}
-          className="max-w-2xl mx-auto text-center relative z-10"
-        >
-          <div className="inline-flex w-16 h-16 bg-emerald-700/50 rounded-2xl border border-emerald-600 items-center justify-center mb-6">
-            <AlertTriangle className="w-8 h-8 text-emerald-200" />
-          </div>
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white mb-6 tracking-tight">
-            See a problem in your city?
-          </h2>
-          <p className="text-emerald-100 text-lg mb-10 leading-relaxed max-w-xl mx-auto">
-            It takes under 2 minutes to submit a complaint. No paperwork, no phone queues —
-            just a photo and your location.
-          </p>
-          <button
-            onClick={() => navigate(user ? '/submit' : '/signup')}
-            className="inline-flex items-center gap-3 px-8 py-4 bg-white hover:bg-slate-50 text-emerald-800 font-bold text-base rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
-          >
-            <Camera className="w-5 h-5" />
-            <span>Report an Issue Now</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          {!user && (
-            <p className="mt-6 text-sm text-emerald-200/70">
-              Free account required.{' '}
-              <button onClick={() => navigate('/login')} className="text-white hover:underline font-semibold">
-                Already have one? Sign in
-              </button>
+      {/* ── CTA BAND ─────────────────────────────────────────── */}
+      <section className="py-12 sm:py-16 bg-[var(--color-brand-800)] border-t border-[var(--color-brand-950)]">
+        <div className="civic-container">
+          <div className="max-w-2xl mx-auto text-center">
+            <h2
+              className="font-display font-bold text-white mb-3 tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-h2)' }}
+            >
+              {t('hero.titlePart1')}
+            </h2>
+            <p className="text-xs sm:text-sm mb-7 leading-relaxed text-white/80 max-w-lg mx-auto">
+              {t('hero.subtitle')}
             </p>
-          )}
-        </motion.div>
+            <motion.button
+              type="button"
+              {...buttonFeedback}
+              onClick={() => navigate(user ? '/submit' : '/signup')}
+              className="civic-btn inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-3 rounded-xl text-sm font-semibold bg-white text-[var(--color-brand-800)] hover:bg-emerald-50 shadow-sm"
+            >
+              <Camera className="w-4 h-4 shrink-0" />
+              <span>{t('hero.reportCta')}</span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+            </motion.button>
+            {!user && (
+              <p className="mt-4 text-xs text-white/60">
+                Free account required.{' '}
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="text-white hover:underline font-semibold"
+                >
+                  Already have one? Sign in
+                </button>
+              </p>
+            )}
+          </div>
+        </div>
       </section>
 
-      {/* ============================================================
-          FOOTER
-          ============================================================ */}
-      <footer className="py-8 px-4 bg-white border-t border-gray-200">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-400">
+      {/* ── FOOTER ───────────────────────────────────────────── */}
+      <footer className="py-6 bg-white border-t border-[var(--color-border)]">
+        <div className="civic-container flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-emerald-600 rounded-md flex items-center justify-center">
-              <span className="text-white text-xs font-bold">C</span>
+            <div className="w-6 h-6 rounded-md flex items-center justify-center bg-[var(--color-brand-700)]">
+              <span className="text-white font-display text-xs font-bold">C</span>
             </div>
-            <span className="font-medium text-gray-600">Civic Reporter</span>
-            <span>© {new Date().getFullYear()}</span>
+            <span className="font-display text-sm font-bold text-[var(--color-text)]">
+              Civic Reporter
+            </span>
+            <span className="text-xs text-[var(--color-text-subtle)]">
+              © {new Date().getFullYear()}
+            </span>
           </div>
-          <div className="flex items-center gap-6">
-            <button onClick={() => navigate('/dashboard')} className="hover:text-gray-700 transition-colors">Dashboard</button>
-            <button onClick={() => navigate('/login')} className="hover:text-gray-700 transition-colors">Login</button>
-            <button onClick={() => navigate('/authority/login')} className="hover:text-gray-700 transition-colors">Authority Portal</button>
+          <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-medium text-[var(--color-text-muted)]">
+            <button type="button" onClick={() => navigate('/dashboard')} className="hover:text-[var(--color-brand-700)] hover:underline transition-colors">
+              {t('nav.dashboard')}
+            </button>
+            <button type="button" onClick={() => navigate('/login')} className="hover:text-[var(--color-brand-700)] hover:underline transition-colors">
+              {t('nav.login')}
+            </button>
+            <button type="button" onClick={() => navigate('/authority/login')} className="hover:text-[var(--color-brand-700)] hover:underline transition-colors">
+              {t('nav.admin')}
+            </button>
           </div>
         </div>
       </footer>
-    </div>
+    </motion.div>
   );
 };
 

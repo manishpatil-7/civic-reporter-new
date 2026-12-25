@@ -2,12 +2,12 @@ import os
 import sys
 import gc
 
-# Strict single-thread memory containment for Render 512MB RAM tier
-os.environ["OMP_NUM_THREADS"] = "1"
-os.environ["OPENBLAS_NUM_THREADS"] = "1"
-os.environ["MKL_NUM_THREADS"] = "1"
-os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
-os.environ["NUMEXPR_NUM_THREADS"] = "1"
+num_threads = str(min(4, os.cpu_count() or 1))
+os.environ["OMP_NUM_THREADS"] = num_threads
+os.environ["OPENBLAS_NUM_THREADS"] = num_threads
+os.environ["MKL_NUM_THREADS"] = num_threads
+os.environ["VECLIB_MAXIMUM_THREADS"] = num_threads
+os.environ["NUMEXPR_NUM_THREADS"] = num_threads
 os.environ["YOLO_VERBOSE"] = "False"
 os.environ["ULTRALYTICS_VERBOSE"] = "False"
 

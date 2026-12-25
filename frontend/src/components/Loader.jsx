@@ -1,19 +1,23 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Loader2, ScanSearch } from 'lucide-react';
+import { ScanSearch, Sparkles } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { CIVIC_EASE } from '../utils/motion';
 
 const aiSteps = [
-  "Analyzing image...",
-  "Detecting issue...",
-  "Evaluating severity...",
-  "Generating complaint..."
+  'Analyzing image...',
+  'Detecting issue...',
+  'Evaluating severity...',
+  'Generating complaint...',
 ];
 
-const Loader = ({ text }) => {
+/**
+ * Civic Clarity AI & process loader aligned with emerald/white visual language.
+ */
+const Loader = ({ text, compact = false }) => {
   const [stepIndex, setStepIndex] = useState(0);
 
   useEffect(() => {
-    if (text) return; // If specific text provided, don't cycle
+    if (text) return;
     const interval = setInterval(() => {
       setStepIndex((prev) => (prev + 1 < aiSteps.length ? prev + 1 : prev));
     }, 2000);
@@ -23,42 +27,48 @@ const Loader = ({ text }) => {
   const displayText = text || aiSteps[stepIndex];
 
   return (
-    <div className="flex flex-col items-center justify-center p-8 space-y-8">
-      <div className="relative flex items-center justify-center w-32 h-32">
-        {/* Outer rotating dashed ring */}
+    <div
+      className={`flex flex-col items-center justify-center ${
+        compact ? 'p-4 space-y-4' : 'p-6 sm:p-8 space-y-6'
+      }`}
+    >
+      <div
+        className={`relative flex items-center justify-center ${
+          compact ? 'w-16 h-16' : 'w-24 h-24'
+        }`}
+      >
         <motion.div
           animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 8, ease: "linear" }}
-          className="absolute inset-0 rounded-full border border-dashed border-blue-500/30"
+          transition={{ repeat: Infinity, duration: 7, ease: 'linear' }}
+          className="absolute inset-0 rounded-full border border-dashed border-emerald-300"
         />
-        {/* Inner rotating solid ring */}
         <motion.div
           animate={{ rotate: -360 }}
-          transition={{ repeat: Infinity, duration: 4, ease: "linear" }}
-          className="absolute inset-2 rounded-full border-2 border-t-purple-500 border-r-transparent border-b-blue-500 border-l-transparent opacity-80"
+          transition={{ repeat: Infinity, duration: 2.2, ease: 'linear' }}
+          className="absolute inset-1.5 rounded-full border-2 border-t-emerald-700 border-r-emerald-200 border-b-emerald-600/30 border-l-transparent"
         />
-        {/* Center Glow */}
-        <div className="absolute inset-4 bg-blue-500 rounded-full blur-xl opacity-40 animate-pulse"></div>
-        {/* Icon */}
-        <ScanSearch className="w-12 h-12 text-blue-300 relative z-10" />
+        <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center relative z-10">
+          <ScanSearch className="w-6 h-6 text-emerald-700" aria-hidden="true" />
+        </div>
       </div>
-      
-      <div className="flex flex-col items-center space-y-2 mt-4">
+
+      <div className="flex flex-col items-center space-y-1.5 text-center">
         <AnimatePresence mode="wait">
           <motion.div
             key={displayText}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="flex items-center space-x-2 text-xl font-medium"
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: CIVIC_EASE }}
+            className="flex items-center gap-2 text-base sm:text-lg font-display font-semibold text-gray-900"
           >
-            <Sparkles className="w-5 h-5 text-purple-400" />
-            <span className="text-gradient">{displayText}</span>
+            <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+            <span>{displayText}</span>
           </motion.div>
         </AnimatePresence>
-        
-        <p className="text-sm text-gray-500 font-mono tracking-widest uppercase mt-4">
-          Processing...
+
+        <p className="text-[11px] text-gray-400 font-mono tracking-widest uppercase">
+          Processing request
         </p>
       </div>
     </div>

@@ -41,3 +41,9 @@ Thumbs.db
 *.xml
 backend/models/*.pt
 
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+

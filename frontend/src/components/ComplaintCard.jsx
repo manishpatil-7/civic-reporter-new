@@ -1,155 +1,138 @@
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { ThumbsUp, MapPin, Clock, TrendingUp, ExternalLink } from 'lucide-react';
+import { ThumbsUp, MapPin, Clock, ExternalLink, ImageOff } from 'lucide-react';
 import StatusTracker from './StatusTracker';
-import { useTheme } from '../context/ThemeContext';
-import Badge from './Badge';
+import FadeImage from './FadeImage';
+import { CIVIC_EASE, TIMINGS } from '../utils/motion';
 
-const severityConfig = {
-  High: { 
-    bg: 'bg-red-500/10', 
-    text: 'text-red-400', 
-    border: 'border-red-500/30',
-    glow: 'group-hover:shadow-red-500/20',
-    gradient: 'from-red-500/20 to-red-600/10'
-  },
-  Medium: { 
-    bg: 'bg-yellow-500/10', 
-    text: 'text-yellow-400', 
-    border: 'border-yellow-500/30',
-    glow: 'group-hover:shadow-yellow-500/20',
-    gradient: 'from-yellow-500/20 to-yellow-600/10'
-  },
-  Low: { 
-    bg: 'bg-green-500/10', 
-    text: 'text-green-400', 
-    border: 'border-green-500/30',
-    glow: 'group-hover:shadow-green-500/20',
-    gradient: 'from-green-500/20 to-green-600/10'
-  },
+const statusTag = (status) => {
+  const map = {
+    Pending: 'tag tag-pending',
+    'In Progress': 'tag tag-progress',
+    Resolved: 'tag tag-resolved',
+    Escalated: 'tag tag-critical',
+  };
+  return map[status] || 'tag tag-pending';
 };
 
-const statusConfig = {
-  'Pending': { 
-    icon: '⏳', 
-    pulse: true
-  },
-  'In Progress': { 
-    icon: '🚀', 
-    pulse: true
-  },
-  'Resolved': { 
-    icon: '✅', 
-    pulse: false
-  },
+const priorityTag = (severity) => {
+  const map = { High: 'tag tag-high', Medium: 'tag tag-medium', Low: 'tag tag-low' };
+  return map[severity] || 'tag tag-medium';
 };
 
-const ComplaintCard = ({ complaint }) => {
+const ComplaintCard = ({ complaint, showStepLabel = false }) => {
   const navigate = useNavigate();
-  const { theme } = useTheme();
-  // Using forced light theme as per UI spec
 
-  const displayAddress = complaint.locationAddress || 
+  const displayAddress =
+    complaint.locationAddress ||
+    complaint.location?.address ||
     (complaint.location && Array.isArray(complaint.location)
-      ? `${complaint.location[0]?.toFixed?.(2) || '—'}, ${complaint.location[1]?.toFixed?.(2) || '—'}`
-      : '—');
+      ? `${complaint.location[0]?.toFixed?.(2) || 'N/A'}, ${complaint.location[1]?.toFixed?.(2) || 'N/A'}`
+      : 'Location recorded');
 
-  const activeStatus = statusConfig[complaint.status] || statusConfig['Pending'];
-  const severityStyle = severityConfig[complaint.severity] || severityConfig.Medium;
+  const cardId = complaint.id || complaint._id;
+
+  const fallbackPlaceholder = (
+    <div
+      className="w-full h-full flex items-center justify-center text-center flex-col gap-1.5 px-4"
+      style={{ background: 'var(--color-surface-muted)' }}
+    >
+      <div className="w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center shadow-2xs">
+        <ImageOff className="w-4 h-4" style={{ color: 'var(--color-text-subtle)' }} />
+      </div>
+      <span className="text-xs font-medium line-clamp-1" style={{ color: 'var(--color-text-muted)' }}>
+        {complaint.problemType || 'Civic Issue'}
+      </span>
+    </div>
+  );
 
   return (
-    <motion.div
-      onClick={() => navigate(`/details/${complaint.id || complaint._id}`)}
-      className="relative group cursor-pointer h-full"
-      whileHover={{ scale: 1.02 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+    <motion.article
+      onClick={() => navigate(`/details/${cardId}`)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          navigate(`/details/${cardId}`);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      whileHover={{ y: -2, transition: { duration: TIMINGS.card, ease: CIVIC_EASE } }}
+      className="relative group cursor-pointer h-full focus:outline-none rounded-xl"
     >
-      {/* Subtle border and shadow for depth instead of glow */}
-      <div className="relative h-full overflow-hidden rounded-2xl border bg-white border-gray-200 shadow-sm hover:shadow-lg hover:border-emerald-300 transition-all duration-300">
-        {/* Image Section */}
-        <div className="relative h-52 overflow-hidden">
-          <motion.img
+      <div
+        className="relative h-full overflow-hidden rounded-xl border transition-all duration-200 flex flex-col bg-white group-hover:border-emerald-300/90 group-hover:shadow-md"
+        style={{
+          borderColor: 'var(--color-border)',
+          boxShadow: 'var(--shadow-xs)',
+          transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+        }}
+      >
+        {/* Fixed 16:10 image container prevents stretched or distorted aspect ratios */}
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-gray-100 shrink-0">
+          <FadeImage
             src={complaint.imageUrl}
-            alt={complaint.problemType}
-            className="w-full h-full object-cover"
-            whileHover={{ scale: 1.1 }}
-            transition={{ duration: 0.6 }}
+            alt={`Civic issue: ${complaint.problemType}`}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            fallback={fallbackPlaceholder}
           />
-          
-          {/* Gradient Overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-gray-900/80 via-gray-900/20 to-transparent" />
-          
-          {/* Status Badge */}
-          <div className="absolute top-4 right-4">
-            <motion.div animate={activeStatus.pulse ? { scale: [1, 1.05, 1] } : {}} transition={{ duration: 2, repeat: Infinity }}>
-              <Badge icon={<span>{activeStatus.icon}</span>}>
-                {complaint.status || 'Pending'}
-              </Badge>
-            </motion.div>
+
+          {/* Top-right status badge */}
+          <div className="absolute top-2.5 right-2.5 flex gap-1.5 z-10">
+            <span className={statusTag(complaint.status)}>
+              {complaint.status || 'Pending'}
+            </span>
           </div>
-          
-          {/* Bottom Overlay */}
-          <div className="absolute bottom-0 left-0 right-0 p-4">
-            <div className="flex items-end justify-between">
-              <div className="flex-1">
-                <motion.span 
-                  className={`inline-block px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md border backdrop-blur-sm mb-2 ${severityStyle.bg} ${severityStyle.text} ${severityStyle.border}`}
-                >
-                  {complaint.severity} Priority
-                </motion.span>
-                <h3 className="text-xl font-bold text-white leading-tight group-hover:text-gradient transition-all">
-                  {complaint.problemType}
-                </h3>
-              </div>
-              
-              {/* View Icon */}
-              <motion.div
-                className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                whileHover={{ scale: 1.1 }}
-              >
-                <ExternalLink className="w-5 h-5 text-white" />
-              </motion.div>
+
+          {/* Subtle view indicator on hover */}
+          <div className="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-10">
+            <div className="bg-white/95 backdrop-blur-xs rounded-full p-1.5 shadow-sm border border-gray-200">
+              <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--color-brand-700)' }} />
             </div>
           </div>
         </div>
-        
-        {/* Content Section */}
-        <div className="p-5">
-          {/* Status Tracker */}
-          <div className="mb-4">
-            <StatusTracker status={complaint.status} compact />
+
+        {/* Body */}
+        <div className="p-4 flex flex-col flex-1 gap-2.5">
+          {/* Title + Severity */}
+          <div className="flex items-start justify-between gap-2.5">
+            <h3 className="text-sm font-heading font-bold leading-snug line-clamp-2 min-w-0" style={{ color: 'var(--color-text)' }}>
+              {complaint.problemType}
+            </h3>
+            <span className={`${priorityTag(complaint.severity)} shrink-0`}>
+              {complaint.severity || 'Medium'}
+            </span>
           </div>
-          
-          {/* Footer Info */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4 text-xs text-gray-500">
-              <motion.div 
-                className="flex items-center gap-1.5 hover:text-emerald-600 transition-colors"
-                whileHover={{ x: 2 }}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span className="max-w-[100px] truncate">{displayAddress}</span>
-              </motion.div>
-              
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{new Date(complaint.createdAt).toLocaleDateString()}</span>
-              </div>
+
+          {/* Status Progress */}
+          <StatusTracker status={complaint.status} compact showLabel={showStepLabel} />
+
+          {/* Footer — location + date + upvote pill */}
+          <div className="mt-auto pt-2.5 flex items-center justify-between gap-2 border-t" style={{ borderColor: 'var(--color-border)' }}>
+            <div className="flex items-center gap-2.5 text-xs min-w-0 flex-1" style={{ color: 'var(--color-text-subtle)' }}>
+              <span className="flex items-center gap-1 min-w-0 flex-1">
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-emerald-700/80" />
+                <span className="truncate">{displayAddress}</span>
+              </span>
+              <span className="flex items-center gap-1 shrink-0 tabular-nums">
+                <Clock className="w-3 h-3 shrink-0" />
+                {new Date(complaint.createdAt).toLocaleDateString()}
+              </span>
             </div>
-            
-            {/* Upvotes */}
-            <motion.div 
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border group-hover:border-emerald-500/30 group-hover:bg-emerald-50 transition-all bg-gray-50 border-gray-200"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+
+            <div
+              className="flex items-center gap-1 px-2 py-1 rounded-md border transition-colors duration-150 group-hover:border-emerald-300 group-hover:bg-emerald-50 shrink-0"
+              style={{ borderColor: 'var(--color-border)', background: 'var(--color-canvas)' }}
             >
-              <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="font-bold text-xs text-gray-800">{complaint.upvotes || 0}</span>
-            </motion.div>
+              <ThumbsUp className="w-3 h-3" style={{ color: 'var(--color-brand-700)' }} />
+              <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--color-text)' }}>
+                {complaint.upvotes || 0}
+              </span>
+            </div>
           </div>
         </div>
       </div>
-    </motion.div>
+    </motion.article>
   );
 };
 

@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { 
   ShieldCheck, CheckCircle2, Clock, AlertTriangle, MapPin, 
-  User, X, Users, Trash2, Shield, UserPlus, Check, XCircle, 
-  BarChart3, Map, HelpCircle, Download, FileText, Sparkles,
-  TrendingUp, Activity, Filter, Search, ChevronDown, MoreHorizontal, Mail, Copy,
-  Camera, UploadCloud, Image as ImageIcon
+  User, X, Users, Trash2, Shield, Check, XCircle, 
+  BarChart3, Map, FileText, RefreshCw, Download,
+  TrendingUp, Activity, Filter, Search, Mail, Copy,
+  Camera, UploadCloud
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -15,10 +15,10 @@ import {
 } from 'recharts';
 import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
 import AdvancedMarker from '../components/AdvancedMarker';
+import FadeImage from '../components/FadeImage';
 import html2pdf from 'html2pdf.js';
 import PDFReport from '../components/Admin/PDFReport';
 import { copyToClipboard } from '../utils/clipboard';
-import { useTheme } from '../context/ThemeContext';
 import {
   getComplaints,
   getUsers,
@@ -34,22 +34,33 @@ import {
   uploadImage
 } from '../services/api';
 import Badge from '../components/Badge';
+import {
+  StatsGridSkeleton,
+  ChartCardSkeleton,
+  AdminTableSkeleton,
+  MapPanelSkeleton,
+  UserProfileSkeleton,
+} from '../components/Skeletons';
+import {
+  pageTransition,
+  tabPanelTransition,
+  modalBackdropMotion,
+  modalDialogMotion,
+  CIVIC_EASE,
+} from '../utils/motion';
 
-const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6'];
-const STATUS_COLORS = { 'Pending': '#f97316', 'In Progress': '#3b82f6', 'Resolved': '#22c55e' };
+const STATUS_COLORS = { 'Pending': '#D97706', 'In Progress': '#0284C7', 'Resolved': '#08745A' };
 
 // Animated Counter Component
-const AnimatedCounter = ({ value, duration = 2 }) => {
+const AnimatedCounter = ({ value, duration = 0.6 }) => {
   const count = useMotionValue(0);
   const rounded = useTransform(count, (latest) => Math.round(latest));
   const [displayValue, setDisplayValue] = useState(0);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
 
   useEffect(() => {
     const controls = animate(count, value, {
       duration,
-      ease: "easeOut",
+      ease: CIVIC_EASE,
     });
     return controls.stop;
   }, [value, count, duration]);
@@ -61,64 +72,41 @@ const AnimatedCounter = ({ value, duration = 2 }) => {
   return <span>{displayValue.toLocaleString()}</span>;
 };
 
-// Animated Stat Card Component
-const StatCard = ({ value, label, icon: Icon, color, delay = 0 }) => {
-  const colorClasses = {
-    blue: 'from-blue-500/20 to-blue-600/10 text-blue-400',
-    orange: 'from-orange-500/20 to-orange-600/10 text-orange-400',
-    green: 'from-green-500/20 to-green-600/10 text-green-400',
-    purple: 'from-purple-500/20 to-purple-600/10 text-purple-400',
+// Stat Card Component — Civic Clarity version
+const StatCard = ({ value, label, icon: Icon, color }) => {
+  const colorConfig = {
+    emerald: { bg: 'var(--color-brand-050)',    icon: 'var(--color-brand-700)' },
+    blue:    { bg: 'var(--color-info-soft)',    icon: 'var(--color-info)' },
+    amber:   { bg: 'var(--color-warning-soft)', icon: 'var(--color-warning)' },
+    red:     { bg: 'var(--color-danger-soft)',  icon: 'var(--color-danger)' },
   };
+  const cfg = colorConfig[color] || colorConfig.emerald;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.5, delay, ease: "easeOut" }}
-      whileHover={{ y: -5, scale: 1.02 }}
-      className={`glass-panel p-6 rounded-2xl border border-white/10 relative overflow-hidden group cursor-pointer`}
-    >
-      {/* Background gradient */}
-      <div className={`absolute inset-0 bg-gradient-to-br ${colorClasses[color]} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
-      
-      <div className="relative z-10">
-        <div className="flex items-center justify-between mb-4">
-          <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${colorClasses[color]} flex items-center justify-center`}>
-            <Icon className="w-6 h-6" />
-          </div>
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: delay + 0.2, type: "spring" }}
-            className="w-2 h-2 rounded-full bg-green-400"
-          />
+    <div className="rounded-xl border border-[var(--color-border)] bg-white p-4 shadow-xs">
+      <div className="flex items-start justify-between mb-2.5">
+        <div
+          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+          style={{ background: cfg.bg }}
+        >
+          <Icon className="w-4 h-4" style={{ color: cfg.icon }} />
         </div>
-        <p className="text-4xl font-extrabold text-white mb-1">
-          <AnimatedCounter value={value} />
-        </p>
-        <p className="text-sm text-gray-400 uppercase tracking-wider">{label}</p>
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80" />
       </div>
-      
-      {/* Shine effect */}
-      <motion.div
-        className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"
-      />
-    </motion.div>
+      <p className="kpi-value tabular-nums text-[var(--color-text)]">
+        <AnimatedCounter value={value} />
+      </p>
+      <p className="kpi-label mt-0.5 truncate">{label}</p>
+    </div>
   );
 };
 
 // Map details
-const mapContainerStyle = { width: '100%', height: '100%', borderRadius: '1rem' };
-const defaultCenter = { lat: 28.6139, lng: 77.2090 };
-const darkMapFilterStyle = {
-  filter: 'invert(90%) hue-rotate(180deg)',
-  WebkitFilter: 'invert(90%) hue-rotate(180deg)',
-};
+const mapContainerStyle = { width: '100%', height: '100%' };
+const defaultCenter = { lat: 20.5937, lng: 78.9629 };
 
 const Admin = () => {
   const { userData } = useAuth();
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'complaints' | 'flagged' | 'map' | 'users'
   
   // Complaints State
@@ -457,514 +445,800 @@ const Admin = () => {
   );
 
 
-  if (loadingComplaints) {
-    return (
-      <div className={`min-h-screen flex flex-col items-center justify-center pt-24 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-        <motion.div
-          animate={{ 
-            scale: [1, 1.2, 1],
-            rotate: [0, 180, 360],
-            borderRadius: ["20%", "50%", "20%"]
-          }}
-          transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-          className="w-16 h-16 bg-gradient-to-br from-red-500 to-orange-500 mb-4"
-        />
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-          className={isDark ? 'text-gray-400 text-sm' : 'text-gray-600 text-sm'}
-        >
-          Loading Admin Dashboard...
-        </motion.p>
-      </div>
-    );
-  }
+  const navTabs = [
+    { id: 'dashboard',  icon: BarChart3,     label: 'Dashboard' },
+    { id: 'complaints', icon: AlertTriangle,  label: 'Complaints' },
+    { id: 'flagged',    icon: Shield,         label: 'Flagged' },
+    { id: 'map',        icon: Map,            label: 'Map Clustering' },
+    { id: 'users',      icon: Users,          label: 'Access Control' },
+  ];
 
-  const SidebarItem = ({ id, icon: Icon, label, delay = 0 }) => (
-    <motion.button
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay, duration: 0.3 }}
-      onClick={() => setActiveTab(id)}
-      whileHover={{ x: 5 }}
-      whileTap={{ scale: 0.98 }}
-      className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all font-medium relative overflow-hidden ${
-        activeTab === id 
-        ? 'bg-gradient-to-r from-red-500 to-orange-500 text-white shadow-lg shadow-red-500/20' 
-        : isDark ? 'text-gray-400 hover:text-white hover:bg-white/5' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-      }`}
-    >
-      {/* Active indicator bar */}
-      {activeTab === id && (
-        <motion.div
-          layoutId="activeTab"
-          className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 rounded-r-full ${isDark ? 'bg-white' : 'bg-orange-500'}`}
-          transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        />
-      )}
-      
-      <Icon className="w-5 h-5 relative z-10" />
-      <span className="relative z-10">{label}</span>
-      {id === 'users' && adminRequests.length > 0 && (
-         <motion.span 
-           initial={{ scale: 0 }}
-           animate={{ scale: 1 }}
-           className="ml-auto bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold relative z-10"
-         >
-           {adminRequests.length}
-         </motion.span>
-      )}
-    </motion.button>
-  );
-
-  const filteredComplaints = complaints.filter(c => {
-    const idStr = String(c.id || c._id).toLowerCase();
-    const matchesSearch = idStr.includes(searchQuery.toLowerCase());
+  const filteredComplaints = complaints.filter((c) => {
+    const q = searchQuery.trim().toLowerCase();
+    const idStr = String(c.id || c._id || '').toLowerCase();
+    const typeStr = String(c.problemType || '').toLowerCase();
+    const emailStr = String(c.userEmail || '').toLowerCase();
+    const matchesSearch = !q || idStr.includes(q) || typeStr.includes(q) || emailStr.includes(q);
     const matchesStatus = filterStatus === 'All' || c.status === filterStatus;
     return matchesSearch && matchesStatus;
   });
 
+  const isInitialLoad = loadingComplaints && complaints.length === 0;
+  const isInitialUsersLoad = loadingUsers && users.length === 0;
+
   return (
-    <div className="min-h-screen pt-20 px-4 max-w-[1400px] mx-auto pb-8 flex flex-col md:flex-row gap-6 relative">
-      
+    <motion.div
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen pt-20 pb-12 bg-[var(--color-canvas)]"
+    >
+      <div className="civic-container flex flex-col lg:flex-row gap-6 items-start">
+
       {/* Hidden Print Container for PDF */}
       <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
         {printingComplaint && <PDFReport ref={pdfRef} complaint={printingComplaint} />}
       </div>
 
-      {/* Sidebar */}
-      <aside className={`w-full md:w-64 shrink-0 space-y-2 p-4 h-[calc(100vh-120px)] sticky top-24 rounded-2xl flex flex-col hidden-scrollbar overflow-y-auto ${isDark ? 'glass-panel' : 'bg-white shadow-sm border border-gray-200'}`}>
-        <div className={`pb-6 mb-2 border-b flex items-center space-x-3 px-2 ${isDark ? 'border-white/10' : 'border-gray-200'}`}>
-           <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center border border-orange-500/30">
-              <ShieldCheck className="w-6 h-6 text-orange-400" />
-           </div>
-           <div>
-              <h2 className={`font-bold leading-tight ${isDark ? 'text-white' : 'text-gray-900'}`}>Admin System</h2>
-              <p className={`text-[10px] font-mono ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>v2.0 Advanced</p>
-           </div>
+      {/* ── SIDEBAR (Sticky on lg+, compact horizontal bar below lg) ── */}
+      <aside className="w-full lg:w-60 shrink-0 lg:sticky lg:top-20 rounded-2xl overflow-hidden flex flex-col shadow-sm border border-[#0C4A39]/20">
+        {/* Sidebar header — dark emerald */}
+        <div className="p-4 lg:p-5 lg:pb-4 bg-[#0C4A39]">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-white/12">
+                <ShieldCheck className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-display font-bold text-sm text-white leading-tight truncate">
+                  Admin Portal
+                </h2>
+                <p className="text-[11px] text-white/55 truncate">Civic Operations</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                fetchComplaints();
+                fetchUsersData();
+              }}
+              title="Refresh admin records"
+              aria-label="Refresh admin records"
+              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingComplaints ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          {/* Quick stats in sidebar header */}
+          <div className="grid grid-cols-2 gap-2 mt-3.5">
+            <div className="rounded-lg p-2.5 bg-white/10">
+              <p className="font-display text-base sm:text-lg font-bold text-white tabular-nums leading-none">
+                {complaints.length}
+              </p>
+              <p className="text-[10px] mt-1 text-white/60">Total Issues</p>
+            </div>
+            <div className="rounded-lg p-2.5 bg-white/10">
+              <p className="font-display text-base sm:text-lg font-bold tabular-nums leading-none text-[#86EFAC]">
+                {complaints.length > 0 ? Math.round((statusCounts[2].value / complaints.length) * 100) : 0}%
+              </p>
+              <p className="text-[10px] mt-1 text-white/60">Resolved</p>
+            </div>
+          </div>
         </div>
 
-        <SidebarItem id="dashboard" icon={BarChart3} label="Dashboard" />
-        <SidebarItem id="complaints" icon={AlertTriangle} label="Complaints" />
-        <SidebarItem id="flagged" icon={Shield} label="Flagged" />
-        <SidebarItem id="map" icon={Map} label="Map Clustering" />
-        <SidebarItem id="users" icon={Users} label="Access Control" />
+        {/* Nav items: horizontal scrollable bar below lg, vertical sidebar on lg+ */}
+        <nav
+          aria-label="Admin Portal Sections"
+          className="p-2 lg:p-3 flex lg:flex-col gap-1 overflow-x-auto no-scrollbar bg-[#0F5544]"
+        >
+          {navTabs.map(({ id, icon: Icon, label }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`relative shrink-0 lg:w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
+                  active ? 'text-white font-semibold' : 'text-white/65 hover:text-white'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="admin-nav-active-pill"
+                    transition={{ duration: 0.2, ease: CIVIC_EASE }}
+                    className="absolute inset-0 rounded-lg bg-white/15"
+                  />
+                )}
+                <Icon className="w-4 h-4 shrink-0 relative z-10" />
+                <span className="lg:flex-1 text-left whitespace-nowrap relative z-10">{label}</span>
+                {id === 'users' && adminRequests.length > 0 && (
+                  <span className="relative z-10 text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-red-500 text-white tabular-nums">
+                    {adminRequests.length}
+                  </span>
+                )}
+                {id === 'flagged' && flaggedComplaints.length > 0 && (
+                  <span className="relative z-10 text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500 text-white tabular-nums">
+                    {flaggedComplaints.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Admin identity footer */}
+        <div className="hidden lg:block p-3 pt-2.5 bg-[#0C4A39] border-t border-white/10">
+          <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 bg-white/15">
+              {userData?.displayName?.[0] || userData?.name?.[0] || 'A'}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">
+                {userData?.displayName || userData?.name || 'Admin'}
+              </p>
+              <p className="text-[10px] truncate text-white/50">
+                {userData?.email || 'admin@civic.gov'}
+              </p>
+            </div>
+          </div>
+        </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 space-y-6 overflow-hidden min-h-[calc(100vh-120px)]">
+      {/* ── MAIN CONTENT ─────────────────────────────────────── */}
+      <main className="flex-1 w-full min-w-0 space-y-6">
         <AnimatePresence mode="wait">
-          
-          {/* TAB: DASHBOARD */}
+
+          {/* ── TAB: DASHBOARD ──────────────────────────────── */}
           {activeTab === 'dashboard' && (
-            <motion.div key="dashboard" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-              <h2 className={`text-2xl font-bold mb-6 ${isDark ? 'text-white' : 'text-gray-900'}`}>Analytics Overview</h2>
-              
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                <StatCard value={complaints.length} label="Total Issues" icon={Activity} color="blue" delay={0} />
-                <StatCard value={statusCounts[0].value} label="Pending" icon={Clock} color="orange" delay={0.1} />
-                <StatCard value={statusCounts[1].value} label="In Progress" icon={TrendingUp} color="purple" delay={0.2} />
-                <StatCard value={statusCounts[2].value} label="Resolved" icon={CheckCircle2} color="green" delay={0.3} />
-                <StatCard value={flaggedComplaints.length} label="Flagged" icon={AlertTriangle} color="orange" delay={0.4} />
-                <StatCard value={spamComplaints.length} label="Spam" icon={Shield} color="purple" delay={0.5} />
+            <motion.div
+              key="dashboard"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-5"
+            >
+              <div>
+                <h1
+                  className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
+                  style={{ fontSize: 'var(--text-h1)' }}
+                >
+                  Analytics Overview
+                </h1>
+                <p className="text-xs sm:text-sm mt-0.5 text-[var(--color-text-muted)]">
+                  Real-time status breakdown and priority distribution across all jurisdictions.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 h-80">
-                <div className={`p-4 rounded-2xl flex flex-col ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm border'}`}>
-                   <h3 className={`text-md font-bold mb-2 px-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>Complaints by Status</h3>
-                   <div className="flex-1">
-                     <ResponsiveContainer width="100%" height="100%">
+              {isInitialLoad ? (
+                <StatsGridSkeleton
+                  count={6}
+                  columns="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6"
+                />
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+                  {[
+                    { value: complaints.length,        label: 'Total Issues',  icon: Activity,     color: 'emerald' },
+                    { value: statusCounts[0].value,    label: 'Pending',       icon: Clock,        color: 'amber'   },
+                    { value: statusCounts[1].value,    label: 'In Progress',   icon: TrendingUp,   color: 'blue'    },
+                    { value: statusCounts[2].value,    label: 'Resolved',      icon: CheckCircle2, color: 'emerald' },
+                    { value: flaggedComplaints.length, label: 'Flagged',       icon: AlertTriangle,color: 'amber'   },
+                    { value: spamComplaints.length,    label: 'Spam',          icon: Shield,       color: 'red'     },
+                  ].map(({ value, label, icon, color }) => (
+                    <StatCard key={label} value={value} label={label} icon={icon} color={color} />
+                  ))}
+                </div>
+              )}
+
+              {!isInitialLoad && complaints.length > 0 && (
+                <div className="rounded-xl border border-[var(--color-border)] bg-white p-4 sm:p-5 flex flex-wrap items-center gap-4 sm:gap-6 shadow-xs">
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 shrink-0">
+                    <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+                      <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#E6F9F1" strokeWidth="3" />
+                      <circle
+                        cx="18" cy="18" r="15.9155" fill="none"
+                        stroke="#08745A" strokeWidth="3"
+                        strokeDasharray={`${Math.round((statusCounts[2].value / complaints.length) * 100)} 100`}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold tabular-nums text-[var(--color-brand-700)]">
+                      {Math.round((statusCounts[2].value / complaints.length) * 100)}%
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-display text-sm font-bold text-[var(--color-text)]">Resolution Rate</p>
+                    <p className="text-xs mt-0.5 text-[var(--color-text-muted)]">
+                      {statusCounts[2].value} of {complaints.length} complaints resolved
+                    </p>
+                  </div>
+                  <div className="sm:ml-auto flex flex-wrap gap-3 sm:gap-4 text-xs text-[var(--color-text-muted)]">
+                    <span><b className="text-[#B42318] tabular-nums">{complaints.filter(c => c.severity === 'High').length}</b> High</span>
+                    <span><b className="text-[#946200] tabular-nums">{complaints.filter(c => c.severity === 'Medium').length}</b> Medium</span>
+                    <span><b className="text-[#18734E] tabular-nums">{complaints.filter(c => c.severity === 'Low').length}</b> Low</span>
+                  </div>
+                </div>
+              )}
+
+              {isInitialLoad ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <ChartCardSkeleton />
+                  <ChartCardSkeleton />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="p-5 rounded-xl border border-[var(--color-border)] bg-white shadow-xs flex flex-col h-[290px] sm:h-[310px]">
+                    <div className="mb-3">
+                      <h3 className="font-display text-sm font-bold text-[var(--color-text)]">Complaints by Status</h3>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">Distribution across workflow stages</p>
+                    </div>
+                    <div className="flex-1 min-h-0">
+                      <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
-                          <Pie
-                            data={statusCounts}
-                            cx="50%" cy="50%"
-                            innerRadius={60}
-                            outerRadius={80}
-                            paddingAngle={5}
-                            dataKey="value"
-                            stroke="none"
-                          >
+                          <Pie data={statusCounts} cx="50%" cy="50%" innerRadius={52} outerRadius={78} paddingAngle={4} dataKey="value" stroke="none">
                             {statusCounts.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name]} />
+                              <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || '#6B7280'} />
                             ))}
                           </Pie>
-                          <RechartsTooltip contentStyle={{ backgroundColor: isDark ? '#0f172a' : '#ffffff', border: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0', borderRadius: '8px', color: isDark ? '#fff' : '#000' }} />
-                          <Legend />
+                          <RechartsTooltip contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #E4E8E5', borderRadius: '8px', color: '#17231F', fontSize: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
+                          <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }} />
                         </PieChart>
-                     </ResponsiveContainer>
-                   </div>
-                </div>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
 
-                <div className={`p-4 rounded-2xl flex flex-col ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm border'}`}>
-                   <h3 className={`text-md font-bold mb-2 px-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>Priority Distribution</h3>
-                   <div className="flex-1">
-                     <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={priorityCounts}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                          <XAxis dataKey="name" stroke="#64748b" tick={{fontSize: 12}} />
-                          <YAxis stroke="#64748b" tick={{fontSize: 12}} allowDecimals={false} />
-                          <RechartsTooltip contentStyle={{ backgroundColor: isDark ? '#0f172a' : '#ffffff', border: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0', borderRadius: '8px', color: isDark ? '#fff' : '#000' }} />
-                          <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                  <div className="p-5 rounded-xl border border-[var(--color-border)] bg-white shadow-xs flex flex-col h-[290px] sm:h-[310px]">
+                    <div className="mb-3">
+                      <h3 className="font-display text-sm font-bold text-[var(--color-text)]">Priority Distribution</h3>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">Severity breakdown of all complaints</p>
+                    </div>
+                    <div className="flex-1 min-h-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={priorityCounts} barSize={38}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#F0F4F1" vertical={false} />
+                          <XAxis dataKey="name" stroke="#8A9490" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+                          <YAxis stroke="#8A9490" tick={{ fontSize: 12 }} allowDecimals={false} axisLine={false} tickLine={false} />
+                          <RechartsTooltip contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #E4E8E5', borderRadius: '8px', color: '#17231F', fontSize: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
+                          <Bar dataKey="value" radius={[6, 6, 0, 0]}>
                             {priorityCounts.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={COLORS[index]} />
+                              <Cell key={`cell-${index}`} fill={entry.name === 'High' ? '#B42318' : entry.name === 'Medium' ? '#946200' : '#08745A'} />
                             ))}
                           </Bar>
                         </BarChart>
-                     </ResponsiveContainer>
-                   </div>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </motion.div>
           )}
 
           {/* TAB: COMPLAINTS */}
           {activeTab === 'complaints' && (
-            <motion.div key="complaints" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-              <div className={`flex justify-between items-center p-4 rounded-xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-gray-100 border-gray-200'}`}>
-                 <h2 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Complaint Moderation</h2>
-                 <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Total: {complaints.length}</p>
+            <motion.div
+              key="complaints"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-5"
+            >
+              <div>
+                <h1
+                  className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
+                  style={{ fontSize: 'var(--text-h1)' }}
+                >
+                  Complaint Moderation
+                </h1>
+                <p className="text-xs sm:text-sm mt-0.5 text-[var(--color-text-muted)]">
+                  Review, update status, and manage all submitted complaints.
+                </p>
               </div>
 
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className={`rounded-2xl overflow-hidden border shadow-2xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200'}`}
-              >
-                {/* Table Header with Search */}
-                <div className={`p-4 border-b flex flex-col md:flex-row items-center justify-between gap-4 ${isDark ? 'border-white/10' : 'border-gray-200'}`}>
-                  <div className="relative w-full md:w-auto">
+              <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white shadow-sm">
+                <div className="p-4 border-b border-[var(--color-border)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="relative w-full md:w-72">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                       <Search className="h-4 w-4 text-gray-400" />
                     </div>
-                    <input 
+                    <input
                       type="text"
-                      placeholder="Search by ID..."
+                      aria-label="Search complaints by ID, category, or email"
+                      placeholder="Search by ID, issue, or email..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className={`w-full md:w-64 border rounded-xl pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-blue-500 ${isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'}`}
+                      className="civic-input w-full pl-9 pr-3 py-2 text-sm rounded-xl"
                     />
                   </div>
-                  <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 custom-scrollbar">
-                    <Filter className="w-4 h-4 text-gray-400 shrink-0" />
+                  <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto no-scrollbar">
+                    <Filter className="w-3.5 h-3.5 text-gray-400 shrink-0 mr-1" />
                     {['All', 'Pending', 'In Progress', 'Resolved'].map((filter) => (
-                      <motion.button
+                      <button
                         key={filter}
+                        type="button"
                         onClick={() => setFilterStatus(filter)}
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        className={`px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors ${
-                          filterStatus === filter 
-                          ? 'bg-blue-500 text-white font-bold' 
-                          : isDark ? 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900'
+                        className={`px-3 py-1.5 text-xs rounded-lg whitespace-nowrap font-semibold transition-colors duration-150 cursor-pointer ${
+                          filterStatus === filter
+                            ? 'bg-[var(--color-brand-700)] text-white'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900'
                         }`}
                       >
                         {filter}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
                 </div>
-                
-                <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full text-left border-collapse min-w-[1000px]">
-                    <thead>
-                      <tr className={`border-b text-xs tracking-wider uppercase ${isDark ? 'bg-black/40 border-white/10 text-gray-400' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
-                        <th className="p-4 pl-6 font-semibold w-72">Issue Details</th>
-                        <th className="p-4 font-semibold w-40 text-center">AI Validation</th>
-                        <th className="p-4 font-semibold text-center">Current Status</th>
-                        <th className="p-4 font-semibold text-center">Timeline</th>
-                        <th className="p-4 pr-6 font-semibold text-right">Moderator Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {loadingComplaints ? (
-                        Array.from({ length: 5 }).map((_, i) => (
-                          <tr key={`skeleton-${i}`} className={`border-b ${isDark ? 'border-white/5' : 'border-gray-100'}`}>
-                            <td className="p-4 pl-6">
-                              <div className="flex items-center space-x-3">
-                                <div className="w-12 h-12 rounded-lg shimmer"></div>
-                                <div className="space-y-2">
-                                  <div className="h-4 w-32 shimmer rounded"></div>
-                                  <div className="h-3 w-24 shimmer rounded"></div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="p-4">
-                              <div className="h-6 w-24 mx-auto shimmer rounded-full"></div>
-                            </td>
-                            <td className="p-4">
-                              <div className="h-6 w-20 mx-auto shimmer rounded-full"></div>
-                            </td>
-                            <td className="p-4">
-                              <div className="space-y-2 flex flex-col items-center">
-                                <div className="h-4 w-20 shimmer rounded"></div>
-                                <div className="h-3 w-16 shimmer rounded"></div>
-                              </div>
-                            </td>
-                            <td className="p-4 pr-6 flex justify-end">
-                              <div className="h-8 w-8 shimmer rounded-lg"></div>
-                            </td>
+
+                {isInitialLoad ? (
+                  <AdminTableSkeleton rows={5} />
+                ) : filteredComplaints.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-gray-500">
+                    {complaints.length === 0 ? 'No complaints submitted yet.' : 'No complaints match your current search and filter.'}
+                  </div>
+                ) : (
+                  <>
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-gray-200 bg-gray-50/80 text-[11px] font-bold tracking-wider uppercase text-gray-600">
+                            <th className="py-3.5 pl-5 pr-3">Issue Details</th>
+                            <th className="py-3.5 px-3 text-center">Verification</th>
+                            <th className="py-3.5 px-3 text-center">Status</th>
+                            <th className="py-3.5 px-3 text-center">Timeline</th>
+                            <th className="py-3.5 pl-3 pr-5 text-right">Actions</th>
                           </tr>
-                        ))
-                      ) : filteredComplaints.length === 0 ? (
-                        <tr>
-                          <td colSpan="5" className={`p-8 text-center ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>No complaints found.</td>
-                        </tr>
-                      ) : filteredComplaints.map((c, i) => (
-                        <motion.tr 
-                          key={c.id || c._id} 
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: i * 0.05 }}
-                          whileHover={{ backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.02)' }}
-                          className={`transition-colors group cursor-pointer ${isDark ? '' : 'border-b border-gray-100'}`}
-                        >
-                          <td className="p-4 pl-6">
-                            <div className="flex items-center space-x-3">
-                              <img src={c.imageUrl} alt="Issue" className={`w-12 h-12 rounded-lg object-cover border ${isDark ? 'border-white/10' : 'border-gray-200'}`} crossOrigin="anonymous"/>
-                              <div>
-                                <p className={`font-bold text-sm line-clamp-1 ${isDark ? 'text-white' : 'text-gray-900'}`}>{c.problemType}</p>
-                                <div className={`text-[10px] mb-1 flex items-center gap-1 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                                  {c.userEmail ? c.userEmail : 'No Email'} • 
-                                  <button 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      copyToClipboard(c.id || c._id);
-                                      setCopiedId(c.id || c._id);
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {filteredComplaints.map((c) => {
+                            const cid = c.id || c._id;
+                            return (
+                              <tr
+                                key={cid}
+                                className="hover:bg-gray-50/70 transition-colors"
+                                style={{
+                                  borderLeft: `3px solid ${
+                                    c.severity === 'High'
+                                      ? '#B42318'
+                                      : c.severity === 'Medium'
+                                        ? '#946200'
+                                        : '#08745A'
+                                  }`,
+                                }}
+                              >
+                                <td className="py-3.5 pl-4 pr-3 max-w-[300px]">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <FadeImage
+                                      src={c.imageUrl}
+                                      alt={c.problemType || 'Issue photo'}
+                                      containerClassName="w-11 h-11 rounded-lg border border-gray-200 shrink-0"
+                                      className="w-full h-full object-cover"
+                                      crossOrigin="anonymous"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-display font-bold text-sm text-gray-900 truncate capitalize">
+                                        {c.problemType}
+                                      </p>
+                                      <div className="text-[11px] text-gray-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                        <span className="truncate max-w-[140px]">
+                                          {c.userEmail || 'No Email'}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            copyToClipboard(cid);
+                                            setCopiedId(cid);
+                                            setTimeout(() => setCopiedId(null), 2000);
+                                          }}
+                                          className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-gray-100 border border-gray-200 hover:border-gray-300 text-gray-700 cursor-pointer"
+                                          title="Copy Full Complaint ID"
+                                        >
+                                          #{String(cid).slice(-6)}
+                                          {copiedId === cid ? (
+                                            <Check className="w-3 h-3 text-emerald-600" />
+                                          ) : (
+                                            <Copy className="w-3 h-3 text-gray-400" />
+                                          )}
+                                        </button>
+                                      </div>
+                                      <span
+                                        className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                          c.severity === 'High'
+                                            ? 'bg-red-50 text-red-700 border border-red-200'
+                                            : c.severity === 'Medium'
+                                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                        }`}
+                                      >
+                                        {c.severity} Priority
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td className="py-3.5 px-3 text-center">
+                                  <div className="flex flex-col items-center justify-center gap-1.5">
+                                    <Badge>{c.verificationStatus || 'Unknown'}</Badge>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => openVerificationModal(c, 'Approved manually')}
+                                        title="Approve verification"
+                                        aria-label="Approve verification"
+                                        className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded cursor-pointer transition-colors"
+                                      >
+                                        <Check className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openVerificationModal(c, 'Rejected manually')}
+                                        title="Reject verification"
+                                        aria-label="Reject verification"
+                                        className="p-1 bg-red-50 hover:bg-red-100 text-red-600 rounded cursor-pointer transition-colors"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td className="py-3.5 px-3 text-center">
+                                  <select
+                                    aria-label={`Change status for ${c.problemType}`}
+                                    value={c.status}
+                                    onChange={(e) => handleStatusChange(cid, c.status, e.target.value)}
+                                    className="text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none cursor-pointer bg-[var(--color-brand-050)] text-[var(--color-brand-800)] border border-[#B8E5D2]"
+                                  >
+                                    <option value="Pending">Pending</option>
+                                    <option value="In Progress">In Progress</option>
+                                    <option value="Resolved">Resolved</option>
+                                  </select>
+                                </td>
+
+                                <td className="py-3.5 px-3 text-center">
+                                  <div className="flex flex-col items-center">
+                                    <p className="text-xs font-medium text-gray-600 tabular-nums">
+                                      {c.timeline?.length || 0} Event{(c.timeline?.length || 0) !== 1 ? 's' : ''}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => openRemarkModal(c)}
+                                      className="text-[11px] font-semibold text-[var(--color-brand-700)] hover:underline mt-0.5 cursor-pointer"
+                                    >
+                                      + Add Remark
+                                    </button>
+                                  </div>
+                                </td>
+
+                                <td className="py-3.5 pl-3 pr-5 text-right">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendEmail(c)}
+                                      className="p-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-700 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                      title="Send Resolution Email"
+                                      aria-label="Send Resolution Email"
+                                    >
+                                      <Mail className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openLetterModal(c)}
+                                      className="p-2 bg-gray-100 text-gray-700 hover:bg-gray-800 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                      title="View Formal Letter"
+                                      aria-label="View Formal Letter"
+                                    >
+                                      <FileText className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteComplaint(cid)}
+                                      className="p-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                      title="Delete Complaint"
+                                      aria-label="Delete Complaint"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="md:hidden divide-y divide-gray-100">
+                      {filteredComplaints.map((c) => {
+                        const cid = c.id || c._id;
+                        return (
+                          <div
+                            key={cid}
+                            className="p-4 space-y-3"
+                            style={{
+                              borderLeft: `3px solid ${
+                                c.severity === 'High'
+                                  ? '#B42318'
+                                  : c.severity === 'Medium'
+                                    ? '#946200'
+                                    : '#08745A'
+                              }`,
+                            }}
+                          >
+                            <div className="flex items-start gap-3">
+                              <FadeImage
+                                src={c.imageUrl}
+                                alt={c.problemType || 'Issue'}
+                                containerClassName="w-14 h-14 rounded-xl border border-gray-200 shrink-0"
+                                className="w-full h-full object-cover"
+                                crossOrigin="anonymous"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="font-display font-bold text-sm text-gray-900 capitalize truncate">
+                                    {c.problemType}
+                                  </p>
+                                  <span
+                                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+                                      c.severity === 'High'
+                                        ? 'bg-red-50 text-red-700'
+                                        : c.severity === 'Medium'
+                                          ? 'bg-amber-50 text-amber-800'
+                                          : 'bg-emerald-50 text-emerald-800'
+                                    }`}
+                                  >
+                                    {c.severity}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-gray-500 truncate mt-0.5">
+                                  {c.userEmail || 'No Email'}
+                                </p>
+                                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      copyToClipboard(cid);
+                                      setCopiedId(cid);
                                       setTimeout(() => setCopiedId(null), 2000);
                                     }}
-                                    className={`flex items-center gap-1 transition-colors group cursor-pointer font-mono px-1.5 py-0.5 rounded border ${isDark ? 'hover:text-white bg-white/5 border-white/10 hover:border-white/20' : 'hover:text-gray-900 bg-gray-100 border-gray-200 hover:border-gray-300'}`}
-                                    title="Copy ID"
+                                    className="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded bg-gray-100 border border-gray-200 text-gray-700"
                                   >
-                                    #{c.id || c._id}
-                                    {copiedId === (c.id || c._id) ? (
-                                      <Check className="w-3 h-3 text-green-400" />
-                                    ) : (
-                                      <Copy className="w-3 h-3 text-gray-400 group-hover:text-white" />
-                                    )}
+                                    #{String(cid).slice(-6)}
+                                    {copiedId === cid ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3 text-gray-400" />}
                                   </button>
+                                  <Badge>{c.verificationStatus || 'Unknown'}</Badge>
                                 </div>
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                  c.severity === 'High' ? 'bg-red-500/20 text-red-400' : c.severity === 'Medium' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-green-500/20 text-green-400'
-                                }`}>{c.severity} Priority</span>
                               </div>
                             </div>
-                          </td>
-                          
-                          <td className="p-4 text-center">
-                            <div className="flex flex-col items-center justify-center space-y-1">
-                              <Badge>
-                                {c.verificationStatus || 'Unknown'}
-                              </Badge>
-                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity mt-1">
-                                <button onClick={() => openVerificationModal(c, 'Approved manually')} title="Approve" className="p-1 hover:bg-emerald-500/20 text-emerald-500 rounded"><Check className="w-3 h-3"/></button>
-                                <button onClick={() => openVerificationModal(c, 'Rejected manually')} title="Reject" className="p-1 hover:bg-red-500/20 text-red-500 rounded"><X className="w-3 h-3"/></button>
-                              </div>
-                            </div>
-                          </td>
 
-                          <td className="p-4 text-center">
-                            <select 
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                              <select
+                                aria-label={`Change status for ${c.problemType}`}
                                 value={c.status}
-                                onChange={(e) => handleStatusChange(c.id || c._id, c.status, e.target.value)}
-                                className="text-[11px] font-bold rounded-full px-3 py-1 outline-none appearance-none text-center cursor-pointer bg-[#EDE9FE] text-[#7C3AED] border border-[#7C3AED]/20 shadow-sm"
+                                onChange={(e) => handleStatusChange(cid, c.status, e.target.value)}
+                                className="text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none bg-[var(--color-brand-050)] text-[var(--color-brand-800)] border border-[#B8E5D2]"
                               >
-                              <option value="Pending" className="bg-white text-[#7C3AED]">Pending</option>
-                              <option value="In Progress" className="bg-white text-[#7C3AED]">In Progress</option>
-                              <option value="Resolved" className="bg-white text-[#7C3AED]">Resolved</option>
+                                <option value="Pending">Pending</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Resolved">Resolved</option>
                               </select>
-                          </td>
 
-                          <td className="p-4 text-center">
-                             <div className="flex flex-col items-center">
-                                <p className="text-[11px] text-gray-400">{c.timeline?.length || 0} Events</p>
-                                <button onClick={() => openRemarkModal(c)} className="text-[10px] text-indigo-400 hover:text-indigo-300 mt-1 flex items-center gap-1">+ Add Remark</button>
-                             </div>
-                          </td>
-
-                          <td className="p-4 pr-6 text-right">
-                            <div className="flex items-center justify-end space-x-2">
-                              <button onClick={() => handleSendEmail(c)} className="p-2 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-lg transition-colors" title="Send Resolution Email">
-                                 <Mail className="w-4 h-4" />
-                              </button>
-                              <button onClick={() => openLetterModal(c)} className="p-2 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white rounded-lg transition-colors" title="View Formal Letter">
-                                 <FileText className="w-4 h-4" />
-                              </button>
-                              <button onClick={() => handleDeleteComplaint(c.id || c._id)} className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-colors" title="Delete">
-                                 <Trash2 className="w-4 h-4" />
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openRemarkModal(c)}
+                                  className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-gray-100 text-gray-700"
+                                >
+                                  + Remark
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openLetterModal(c)}
+                                  className="p-2 bg-gray-100 text-gray-700 rounded-lg"
+                                  aria-label="View Letter"
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendEmail(c)}
+                                  className="p-2 bg-emerald-50 text-emerald-700 rounded-lg"
+                                  aria-label="Send Email"
+                                >
+                                  <Mail className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteComplaint(cid)}
+                                  className="p-2 bg-red-50 text-red-600 rounded-lg"
+                                  aria-label="Delete"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
-                          </td>
-
-                        </motion.tr>
-                      ))}
-                      {complaints.length === 0 && (
-                        <tr><td colSpan="5" className="p-8 text-center text-gray-500">Database is empty.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </motion.div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
             </motion.div>
           )}
 
           {/* TAB: FLAGGED COMPLAINTS (Moderation Panel) */}
           {activeTab === 'flagged' && (
-            <motion.div key="flagged" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-              <div className="flex justify-between items-center bg-gradient-to-r from-red-500/10 to-orange-500/10 p-4 rounded-xl border border-red-500/20">
-                <h2 className={`text-xl font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  <Shield className="w-5 h-5 text-red-500" /> Flagged Complaints Moderation
-                </h2>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs px-3 py-1 rounded-full bg-orange-500/20 text-orange-400 font-bold border border-orange-500/30">
+            <motion.div
+              key="flagged"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-xl border border-amber-200 shadow-xs">
+                <h1 className="font-display text-lg sm:text-xl font-bold flex items-center gap-2 text-gray-900">
+                  <Shield className="w-5 h-5 text-red-600 shrink-0" />
+                  <span>Flagged Complaints Moderation</span>
+                </h1>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs px-3 py-1 rounded-full bg-amber-50 text-amber-800 font-bold border border-amber-200">
                     {flaggedComplaints.length} Flagged
                   </span>
-                  <span className="text-xs px-3 py-1 rounded-full bg-red-500/20 text-red-400 font-bold border border-red-500/30">
+                  <span className="text-xs px-3 py-1 rounded-full bg-red-50 text-red-700 font-bold border border-red-200">
                     {spamComplaints.length} Spam
                   </span>
                 </div>
               </div>
 
-              {flaggedComplaints.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="glass-panel rounded-2xl p-12 text-center border border-white/10"
-                >
-                  <CheckCircle2 className="w-16 h-16 text-green-400 mx-auto mb-4 opacity-50" />
-                  <h3 className={`text-xl font-bold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>All Clear! 🎉</h3>
-                  <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>No flagged complaints requiring moderation.</p>
-                </motion.div>
+              {isInitialLoad ? (
+                <AdminTableSkeleton rows={3} />
+              ) : flaggedComplaints.length === 0 ? (
+                <div className="p-10 text-center rounded-2xl border border-[var(--color-border)] bg-white shadow-xs">
+                  <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3 opacity-80" />
+                  <h3 className="font-display text-lg font-bold mb-1 text-gray-900">All Clear</h3>
+                  <p className="text-sm text-gray-500">No flagged complaints requiring moderation.</p>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  {flaggedComplaints.map((c, i) => (
-                    <motion.div
+                  {flaggedComplaints.map((c) => (
+                    <div
                       key={c.id || c._id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                      className={`rounded-2xl border border-orange-500/20 overflow-hidden ${isDark ? 'glass-panel' : 'bg-white shadow-md'}`}
+                      className="rounded-2xl border border-amber-200 bg-white overflow-hidden shadow-sm p-4 sm:p-6"
                     >
-                      <div className="p-6">
-                        <div className="flex items-start gap-5">
-                          {/* Image */}
-                          <div className="relative w-28 h-28 rounded-xl overflow-hidden shrink-0 border border-white/10">
-                            <img src={c.imageUrl} alt="Issue" className="w-full h-full object-cover" crossOrigin="anonymous" />
-                            <div className="absolute top-1 right-1 px-1.5 py-0.5 bg-red-500/80 backdrop-blur text-[9px] font-bold rounded text-white">
-                              FLAGGED
-                            </div>
-                          </div>
-
-                          {/* Details */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between mb-2">
-                              <h4 className={`font-bold text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>{c.problemType}</h4>
-                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                c.severity === 'High' ? 'bg-red-500/20 text-red-400' : c.severity === 'Medium' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-green-500/20 text-green-400'
-                              }`}>{c.severity}</span>
-                            </div>
-
-                            <p className={`text-xs mb-3 line-clamp-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{c.description}</p>
-
-                            {/* Flag Reason */}
-                            <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-3">
-                              <p className="text-xs font-bold text-red-400 uppercase tracking-wider mb-1">⚠️ Flag Reason</p>
-                              <p className="text-sm text-red-200">{c.flagReason || 'No reason specified'}</p>
-                            </div>
-
-                            {/* Validation Details Grid */}
-                            <div className="grid grid-cols-3 gap-3 text-xs">
-                              {/* Image Validation */}
-                              <div className={`p-2 rounded-lg border ${
-                                c.imageValidation?.isValid === false
-                                  ? 'bg-red-500/10 border-red-500/20'
-                                  : 'bg-green-500/10 border-green-500/20'
-                              }`}>
-                                <p className="font-bold text-gray-400 mb-1">Image Valid</p>
-                                <p className={`font-bold ${c.imageValidation?.isValid === false ? 'text-red-400' : 'text-green-400'}`}>
-                                  {c.imageValidation?.isValid === false ? '❌ No' : '✅ Yes'}
-                                </p>
-                              </div>
-
-                              {/* Location Verified */}
-                              <div className={`p-2 rounded-lg border ${
-                                c.locationVerified
-                                  ? 'bg-green-500/10 border-green-500/20'
-                                  : 'bg-orange-500/10 border-orange-500/20'
-                              }`}>
-                                <p className="font-bold text-gray-400 mb-1">Location</p>
-                                <p className={`font-bold ${c.locationVerified ? 'text-green-400' : 'text-orange-400'}`}>
-                                  {c.locationVerified ? '✅ Verified' : `⚠️ ${c.locationDistance || 0}km away`}
-                                </p>
-                              </div>
-
-                              {/* Category Match */}
-                              <div className={`p-2 rounded-lg border ${
-                                c.categoryMatch?.matches === false
-                                  ? 'bg-red-500/10 border-red-500/20'
-                                  : 'bg-green-500/10 border-green-500/20'
-                              }`}>
-                                <p className="font-bold text-gray-400 mb-1">Category</p>
-                                <p className={`font-bold ${c.categoryMatch?.matches === false ? 'text-red-400' : 'text-green-400'}`}>
-                                  {c.categoryMatch?.matches === false ? '❌ Mismatch' : '✅ Match'}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* User Info */}
-                            <div className={`flex items-center gap-2 mt-3 text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                              <User className="w-3 h-3" />
-                              <span>{c.userName || 'Anonymous'}</span>
-                              <span>•</span>
-                              <span>{c.userEmail || 'No email'}</span>
-                              <span>•</span>
-                              <span>{new Date(c.createdAt).toLocaleDateString()}</span>
-                            </div>
+                      <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-5">
+                        <div className="relative w-full sm:w-28 h-40 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-gray-200">
+                          <FadeImage
+                            src={c.imageUrl}
+                            alt={c.problemType || 'Flagged evidence'}
+                            containerClassName="w-full h-full"
+                            className="w-full h-full object-cover"
+                            crossOrigin="anonymous"
+                          />
+                          <div className="absolute top-2 right-2 px-2 py-0.5 bg-red-600 text-[9px] font-bold rounded text-white">
+                            FLAGGED
                           </div>
                         </div>
 
-                        {/* Action Buttons */}
-                        <div className={`flex items-center gap-3 mt-5 pt-4 border-t ${isDark ? 'border-white/10' : 'border-gray-200'}`}>
-                          <motion.button
-                            onClick={() => handleApproveComplaint(c)}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-green-500/10 text-green-400 hover:bg-green-500 hover:text-white border border-green-500/30 transition-all font-bold text-sm"
-                          >
-                            <Check className="w-4 h-4" /> Accept
-                          </motion.button>
-                          
-                          <motion.button
-                            onClick={() => handleRejectComplaint(c)}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-orange-500/10 text-orange-400 hover:bg-orange-500 hover:text-white border border-orange-500/30 transition-all font-bold text-sm"
-                          >
-                            <XCircle className="w-4 h-4" /> Reject
-                          </motion.button>
-                          
-                          <motion.button
-                            onClick={() => handleMarkSpam(c)}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/30 transition-all font-bold text-sm"
-                          >
-                            <AlertTriangle className="w-4 h-4" /> Mark Spam
-                          </motion.button>
+                        <div className="flex-1 min-w-0 w-full">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <h4 className="font-display font-bold text-base sm:text-lg text-gray-900 truncate capitalize">
+                              {c.problemType}
+                            </h4>
+                            <span
+                              className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold shrink-0 ${
+                                c.severity === 'High'
+                                  ? 'bg-red-50 text-red-700 border border-red-200'
+                                  : c.severity === 'Medium'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              }`}
+                            >
+                              {c.severity}
+                            </span>
+                          </div>
 
-                          <motion.button
-                            onClick={() => handleDeleteComplaint(c.id || c._id)}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            className={`py-3 px-4 rounded-xl transition-all ${isDark ? 'bg-white/5 text-gray-400 hover:bg-red-500/20 hover:text-red-400 border border-white/10' : 'bg-gray-100 text-gray-600 hover:bg-red-100 hover:text-red-600 border border-gray-200'}`}
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </motion.button>
+                          <p className="text-xs mb-3 line-clamp-2 text-gray-600">{c.description}</p>
+
+                          <div className="bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 mb-3">
+                            <p className="text-[11px] font-bold text-red-700 uppercase tracking-wider mb-0.5">
+                              Flag Reason
+                            </p>
+                            <p className="text-xs sm:text-sm text-red-900 font-medium">
+                              {c.flagReason || 'No reason specified'}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 text-xs">
+                            <div
+                              className={`p-2.5 rounded-lg border ${
+                                c.imageValidation?.isValid === false
+                                  ? 'bg-red-50 border-red-200'
+                                  : 'bg-emerald-50 border-emerald-200'
+                              }`}
+                            >
+                              <p className="font-semibold text-gray-500 mb-0.5">Image Valid</p>
+                              <p className={`font-bold ${c.imageValidation?.isValid === false ? 'text-red-700' : 'text-emerald-800'}`}>
+                                {c.imageValidation?.isValid === false ? 'No' : 'Verified'}
+                              </p>
+                            </div>
+
+                            <div
+                              className={`p-2.5 rounded-lg border ${
+                                c.locationVerified
+                                  ? 'bg-emerald-50 border-emerald-200'
+                                  : 'bg-amber-50 border-amber-200'
+                              }`}
+                            >
+                              <p className="font-semibold text-gray-500 mb-0.5">Location</p>
+                              <p className={`font-bold ${c.locationVerified ? 'text-emerald-800' : 'text-amber-800'}`}>
+                                {c.locationVerified ? 'Verified' : `${c.locationDistance || 0} km away`}
+                              </p>
+                            </div>
+
+                            <div
+                              className={`p-2.5 rounded-lg border ${
+                                c.categoryMatch?.matches === false
+                                  ? 'bg-red-50 border-red-200'
+                                  : 'bg-emerald-50 border-emerald-200'
+                              }`}
+                            >
+                              <p className="font-semibold text-gray-500 mb-0.5">Category</p>
+                              <p className={`font-bold ${c.categoryMatch?.matches === false ? 'text-red-700' : 'text-emerald-800'}`}>
+                                {c.categoryMatch?.matches === false ? 'Mismatch' : 'Match'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-3 text-xs text-gray-500">
+                            <User className="w-3.5 h-3.5" />
+                            <span>{c.userName || 'Anonymous'}</span>
+                            <span>•</span>
+                            <span className="truncate">{c.userEmail || 'No email'}</span>
+                            <span>•</span>
+                            <span>{new Date(c.createdAt).toLocaleDateString()}</span>
+                          </div>
                         </div>
                       </div>
-                    </motion.div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 mt-4 pt-4 border-t border-gray-100">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveComplaint(c)}
+                          className="flex-1 min-w-[110px] flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-700 hover:text-white border border-emerald-200 transition-colors font-semibold text-xs sm:text-sm cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" /> Accept
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRejectComplaint(c)}
+                          className="flex-1 min-w-[110px] flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-600 hover:text-white border border-amber-200 transition-colors font-semibold text-xs sm:text-sm cursor-pointer"
+                        >
+                          <XCircle className="w-4 h-4" /> Reject
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleMarkSpam(c)}
+                          className="flex-1 min-w-[120px] flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-red-50 text-red-700 hover:bg-red-600 hover:text-white border border-red-200 transition-colors font-semibold text-xs sm:text-sm cursor-pointer"
+                        >
+                          <AlertTriangle className="w-4 h-4" /> Mark Spam
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComplaint(c.id || c._id)}
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gray-100 text-gray-600 hover:bg-red-100 hover:text-red-700 border border-gray-200 transition-colors cursor-pointer"
+                          title="Delete"
+                          aria-label="Delete flagged complaint"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -973,71 +1247,119 @@ const Admin = () => {
 
           {/* TAB: MAP CLUSTERING */}
           {activeTab === 'map' && (
-            <motion.div key="map" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="h-full flex flex-col space-y-4">
-              <div className={`flex justify-between items-center p-4 rounded-xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-gray-100 border-gray-200'}`}>
-                 <h2 className={`text-xl font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}><MapPin/> Map Validation & Clustering</h2>
+            <motion.div
+              key="map"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-4 rounded-xl border border-[var(--color-border)] shadow-xs">
+                <h1 className="font-display text-lg sm:text-xl font-bold flex items-center gap-2 text-gray-900">
+                  <MapPin className="w-5 h-5 text-[var(--color-brand-700)]" />
+                  <span>Map Validation & Clustering</span>
+                </h1>
+                <span className="text-xs font-medium text-gray-500">
+                  Showing {complaints.filter((c) => c.location?.lat).length} geo-tagged reports
+                </span>
               </div>
-              <div className={`flex-1 rounded-2xl overflow-hidden border relative p-1 min-h-[500px] ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200 shadow-sm'}`} style={isDark ? darkMapFilterStyle : {}}>
-                 {!isLoaded ? (
-                   <div className={`w-full h-full flex items-center justify-center ${isDark ? 'bg-slate-900/50' : 'bg-gray-100'}`}>
-                     <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                   </div>
-                 ) : (
-                   <GoogleMap
-                      mapContainerStyle={mapContainerStyle}
-                      center={defaultCenter}
-                      zoom={11}
-                      options={{ disableDefaultUI: false, mapId: 'civic_map' }}
-                      onLoad={(map) => setAdminMapInstance(map)}
-                   >
-                     {adminMapInstance && complaints.map(c => {
-                       if(!c.location || !c.location.lat) return null;
-                       return (
-                         <AdvancedMarker
-                           key={c.id || c._id}
-                           map={adminMapInstance}
-                           position={{ lat: c.location.lat, lng: c.location.lng }}
-                           onClick={() => setSelectedMapMarker(c)}
-                         />
-                       )
-                     })}
-                     {selectedMapMarker && (
-                       <InfoWindowF
-                          position={{ lat: selectedMapMarker.location.lat, lng: selectedMapMarker.location.lng }}
-                          onCloseClick={() => setSelectedMapMarker(null)}
-                       >
-                          <div className="p-2 text-black max-w-[200px]">
-                             <p className="font-bold text-sm mb-1">{selectedMapMarker.problemType}</p>
-                             <p className="text-xs text-gray-600 truncate">{selectedMapMarker.locationAddress}</p>
-                             <div className="mt-2 text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800 self-start inline-block">{selectedMapMarker.status}</div>
+
+              {!isLoaded ? (
+                <MapPanelSkeleton heightClass="h-[380px] sm:h-[500px]" />
+              ) : (
+                <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white shadow-sm h-[380px] sm:h-[500px] relative">
+                  <GoogleMap
+                    mapContainerStyle={mapContainerStyle}
+                    center={defaultCenter}
+                    zoom={5}
+                    options={{ disableDefaultUI: false, zoomControl: true, mapId: 'civic_map' }}
+                    onLoad={(map) => setAdminMapInstance(map)}
+                  >
+                    {adminMapInstance &&
+                      complaints.map((c) => {
+                        if (!c.location || !c.location.lat) return null;
+                        return (
+                          <AdvancedMarker
+                            key={c.id || c._id}
+                            map={adminMapInstance}
+                            position={{ lat: c.location.lat, lng: c.location.lng }}
+                            onClick={() => setSelectedMapMarker(c)}
+                          />
+                        );
+                      })}
+                    {selectedMapMarker && (
+                      <InfoWindowF
+                        position={{ lat: selectedMapMarker.location.lat, lng: selectedMapMarker.location.lng }}
+                        onCloseClick={() => setSelectedMapMarker(null)}
+                      >
+                        <div className="p-2 text-gray-900 max-w-[200px]">
+                          <p className="font-bold text-sm mb-1 capitalize">{selectedMapMarker.problemType}</p>
+                          <p className="text-xs text-gray-600 truncate">{selectedMapMarker.locationAddress}</p>
+                          <div className="mt-2 text-xs font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 inline-block">
+                            {selectedMapMarker.status}
                           </div>
-                       </InfoWindowF>
-                     )}
-                   </GoogleMap>
-                 )}
-              </div>
+                        </div>
+                      </InfoWindowF>
+                    )}
+                  </GoogleMap>
+                </div>
+              )}
             </motion.div>
           )}
 
           {/* TAB: USERS */}
           {activeTab === 'users' && (
-            <motion.div key="users" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-              
-              <h2 className={`text-2xl font-bold mb-6 ${isDark ? 'text-white' : 'text-gray-900'}`}>User Access Management</h2>
+            <motion.div
+              key="users"
+              variants={tabPanelTransition}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-5"
+            >
+              <div>
+                <h1
+                  className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
+                  style={{ fontSize: 'var(--text-h1)' }}
+                >
+                  User Access Management
+                </h1>
+                <p className="text-xs sm:text-sm mt-0.5 text-[var(--color-text-muted)]">
+                  Approve administrator requests and manage user roles across the platform.
+                </p>
+              </div>
 
               {adminRequests.length > 0 && (
-                <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 mb-6">
-                  <h3 className="text-lg font-bold text-white mb-4 flex items-center"><Shield className="w-4 h-4 text-red-500 mr-2" /> Pending Admin Requests</h3>
-                  <div className="grid gap-4 md:grid-cols-3">
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5">
+                  <h3 className="font-display text-sm sm:text-base font-bold text-amber-950 mb-3 flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-amber-700" />
+                    <span>Pending Admin Requests ({adminRequests.length})</span>
+                  </h3>
+                  <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     {adminRequests.map((req) => (
-                      <div key={req.id} className="glass-panel p-4 rounded-xl flex items-center justify-between border-red-500/20">
-                        <div>
-                          <p className={`font-bold text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>{req.name}</p>
-                          <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{req.email}</p>
+                      <div key={req.id} className="bg-white p-3.5 rounded-xl flex items-center justify-between gap-2 border border-amber-200 shadow-xs">
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-gray-900 truncate">{req.name}</p>
+                          <p className="text-xs text-gray-500 truncate">{req.email}</p>
                         </div>
-                        <div className="flex space-x-1">
-                          <button onClick={() => handleApproveRequest(req.uid, req.name)} className="p-1.5 bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-white rounded"><Check className="w-4 h-4" /></button>
-                          <button onClick={() => handleRejectRequest(req.uid, req.name)} className="p-1.5 bg-gray-500/20 text-gray-400 hover:bg-gray-500 hover:text-white rounded"><XCircle className="w-4 h-4" /></button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleApproveRequest(req.uid, req.name)}
+                            className="p-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-700 hover:text-white rounded-lg transition-colors cursor-pointer"
+                            aria-label="Approve admin request"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectRequest(req.uid, req.name)}
+                            className="p-2 bg-gray-100 text-gray-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                            aria-label="Reject admin request"
+                          >
+                            <XCircle className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -1045,45 +1367,66 @@ const Admin = () => {
                 </div>
               )}
 
-              <div className={`rounded-2xl overflow-hidden border shadow-xl ${isDark ? 'glass-panel border-white/10' : 'bg-white border-gray-200'}`}>
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className={`border-b text-xs tracking-wider uppercase ${isDark ? 'bg-black/20 border-white/5 text-gray-400' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
-                      <th className="p-4 pl-6 font-semibold">User</th>
-                      <th className="p-4 font-semibold">Role</th>
-                      <th className="p-4 font-semibold text-right pr-6">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {users.map((u) => (
-                      <tr key={u.id} className={`transition-colors ${isDark ? 'hover:bg-white/5' : 'hover:bg-gray-50 border-b border-gray-100'}`}>
-                        <td className="p-4 pl-6">
-                          <p className={`font-bold text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>{u.name || 'Anonymous User'}</p>
-                          <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{u.email}</p>
-                        </td>
-                        <td className="p-4">
-                           <span className={`inline-flex items-center space-x-1 px-2 py-1 text-[10px] font-bold rounded-md ${
-                              u.role === 'admin' ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-green-500/20 text-green-400 border border-green-500/30'
-                           }`}>
-                             {u.role === 'admin' ? 'Admin' : 'Citizen'}
-                           </span>
-                        </td>
-                        <td className="p-4 pr-6 text-right">
-                          {u.role === 'admin' ? (
-                            <button onClick={() => handleDemote(u.uid, u.name)} disabled={u.uid === userData?.uid} className={`px-3 py-1 text-xs font-bold rounded-lg disabled:opacity-50 ${isDark ? 'bg-white/5 text-gray-400 hover:bg-orange-500 hover:text-white' : 'bg-gray-100 text-gray-600 hover:bg-orange-500 hover:text-white'}`}>
-                               Demote
-                            </button>
-                          ) : (
-                            <button onClick={() => handlePromote(u.uid, u.name)} className="px-3 py-1 text-xs font-bold rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white border border-blue-500/30">
-                               Make Admin
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {isInitialUsersLoad ? (
+                <UserProfileSkeleton rows={5} />
+              ) : (
+                <div className="rounded-2xl overflow-hidden border border-[var(--color-border)] bg-white shadow-sm">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-gray-200 bg-gray-50/80 text-[11px] font-bold tracking-wider uppercase text-gray-600">
+                          <th className="py-3.5 pl-5 pr-3">User</th>
+                          <th className="py-3.5 px-3">Role</th>
+                          <th className="py-3.5 pl-3 pr-5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {users.map((u) => (
+                          <tr key={u.id} className="hover:bg-gray-50/70 transition-colors">
+                            <td className="py-3.5 pl-5 pr-3 max-w-[240px]">
+                              <p className="font-bold text-sm text-gray-900 truncate">
+                                {u.name || 'Anonymous User'}
+                              </p>
+                              <p className="text-xs text-gray-500 truncate">{u.email}</p>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
+                                  u.role === 'admin'
+                                    ? 'bg-red-50 text-red-700 border border-red-200'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                }`}
+                              >
+                                {u.role === 'admin' ? 'Admin' : 'Citizen'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 pl-3 pr-5 text-right">
+                              {u.role === 'admin' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDemote(u.uid, u.name)}
+                                  disabled={u.uid === userData?.uid}
+                                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 text-gray-700 hover:bg-amber-600 hover:text-white disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  Demote
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePromote(u.uid, u.name)}
+                                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--color-brand-050)] text-[var(--color-brand-800)] hover:bg-[var(--color-brand-700)] hover:text-white border border-[#B8E5D2] transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  Make Admin
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -1094,30 +1437,46 @@ const Admin = () => {
       <AnimatePresence>
         {modalOpen && (
           <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-6"
+            variants={modalBackdropMotion}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 sm:p-6"
             onClick={() => setModalOpen(false)}
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              variants={modalDialogMotion}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className={`p-8 rounded-2xl w-full ${modalType === 'letter' ? 'max-w-2xl' : 'max-w-md'} space-y-6 border ${isDark ? 'glass-panel border-white/10' : 'bg-white shadow-xl border-gray-200'}`}
+              className={`p-5 sm:p-7 rounded-2xl w-full ${
+                modalType === 'letter' ? 'max-w-2xl' : 'max-w-md'
+              } space-y-5 border border-[var(--color-border)] bg-white shadow-xl`}
             >
-              <div className="flex items-center justify-between">
-                <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                   {modalType === 'resolve' && 'Resolve Issue'}
-                   {modalType === 'verification' && 'Override Verification'}
-                   {modalType === 'remark' && 'Add Timeline Remark'}
-                   {modalType === 'letter' && 'Formal Complaint Letter'}
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-lg sm:text-xl font-bold text-gray-900">
+                  {modalType === 'resolve' && 'Resolve Issue'}
+                  {modalType === 'verification' && 'Override Verification'}
+                  {modalType === 'remark' && 'Add Timeline Remark'}
+                  {modalType === 'letter' && 'Formal Complaint Letter'}
                 </h3>
-                <button onClick={() => setModalOpen(false)} className={`hover:text-white ${isDark ? 'text-gray-400' : 'text-gray-500 hover:text-gray-900'}`}><X className="w-5 h-5"/></button>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
               {modalType === 'resolve' && (
                 <>
-                  <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Upload or capture a photo showing the resolved issue as evidence.</p>
-                  
-                  {/* Hidden file inputs */}
+                  <p className="text-sm text-gray-600">
+                    Upload or capture a photo showing the resolved issue as evidence.
+                  </p>
+
                   <input
                     ref={resolveInputRef}
                     type="file"
@@ -1135,39 +1494,42 @@ const Admin = () => {
                   />
 
                   {resolvePreview ? (
-                    <div className="relative w-full rounded-xl overflow-hidden border border-white/10 group">
+                    <div className="relative w-full rounded-xl overflow-hidden border border-gray-200 group">
                       <img src={resolvePreview} alt="Evidence" className="w-full h-48 object-cover" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => { setResolveFile(null); setResolvePreview(null); }}
-                          className="bg-red-500/90 text-white p-3 rounded-full hover:bg-red-500 transition-all shadow-lg"
-                        >
-                          <X className="w-5 h-5" />
-                        </button>
-                      </div>
-                      <div className="absolute bottom-2 left-2 px-2 py-1 bg-green-500/80 backdrop-blur text-[10px] font-bold rounded text-white flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
+                      <button
+                        type="button"
+                        aria-label="Remove resolution photo"
+                        onClick={() => {
+                          setResolveFile(null);
+                          setResolvePreview(null);
+                        }}
+                        className="absolute top-2.5 right-2.5 bg-black/70 text-white p-2 rounded-full hover:bg-red-600 transition-colors cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                      <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-emerald-700 text-[11px] font-bold rounded-full text-white flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                         Evidence Ready
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center gap-4">
-                      <div
+                    <div className="flex flex-col items-center gap-3">
+                      <button
+                        type="button"
                         onClick={() => resolveInputRef.current?.click()}
-                        className={`w-full border-2 border-dashed hover:border-blue-400/50 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all group ${isDark ? 'border-white/15 hover:bg-white/5' : 'border-gray-300 hover:bg-gray-50'}`}
+                        className="w-full border-2 border-dashed border-gray-300 hover:border-emerald-600 hover:bg-emerald-50/40 rounded-xl p-6 sm:p-8 flex flex-col items-center justify-center cursor-pointer transition-colors group"
                       >
-                        <div className="p-3 bg-blue-500/10 rounded-full mb-3 group-hover:bg-blue-500/20 transition-colors">
-                          <UploadCloud className="w-8 h-8 text-blue-400" />
+                        <div className="p-3 bg-emerald-50 rounded-full mb-2.5">
+                          <UploadCloud className="w-7 h-7 text-emerald-700" />
                         </div>
-                        <p className={`text-sm font-medium ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>Click to browse files</p>
-                        <p className={`text-xs mt-1 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>JPG, PNG up to 10MB</p>
-                      </div>
-                      
+                        <p className="text-sm font-semibold text-gray-800">Click to browse files</p>
+                        <p className="text-xs mt-1 text-gray-500">JPG, PNG up to 10MB</p>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => resolveCameraRef.current?.click()}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-blue-600/20 to-purple-600/20 text-blue-300 rounded-xl border border-blue-500/30 hover:from-blue-600/30 hover:to-purple-600/30 transition-all font-semibold text-sm"
+                        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--color-brand-050)] text-[var(--color-brand-800)] rounded-xl border border-[#B8E5D2] hover:bg-emerald-100 transition-colors font-semibold text-sm cursor-pointer"
                       >
                         <Camera className="w-4 h-4" />
                         <span>Take Photo with Camera</span>
@@ -1176,30 +1538,46 @@ const Admin = () => {
                   )}
                 </>
               )}
-              
+
               {modalType === 'verification' && (
                 <>
-                  <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Add an optional remark for overriding status to <b>{modalTarget?.newVerification}</b>.</p>
-                  <textarea value={modalInput} onChange={(e) => setModalInput(e.target.value)} placeholder="Reason for override..." className={`w-full border rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 resize-none h-24 ${isDark ? 'bg-slate-900 border-white/10 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'}`} />
+                  <p className="text-sm text-gray-600">
+                    Add an optional remark for overriding status to <b>{modalTarget?.newVerification}</b>.
+                  </p>
+                  <textarea
+                    value={modalInput}
+                    onChange={(e) => setModalInput(e.target.value)}
+                    placeholder="Reason for override..."
+                    className="civic-input w-full rounded-xl px-4 py-3 resize-none h-24 text-sm"
+                  />
                 </>
               )}
 
               {modalType === 'remark' && (
                 <>
-                  <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>This remark will be visible in the complaint timeline and dashboard.</p>
-                  <textarea value={modalInput} onChange={(e) => setModalInput(e.target.value)} placeholder="Enter details..." className={`w-full border rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 resize-none h-24 ${isDark ? 'bg-slate-900 border-white/10 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'}`} />
+                  <p className="text-sm text-gray-600">
+                    This remark will be visible in the complaint timeline and public dossier.
+                  </p>
+                  <textarea
+                    value={modalInput}
+                    onChange={(e) => setModalInput(e.target.value)}
+                    placeholder="Enter details..."
+                    className="civic-input w-full rounded-xl px-4 py-3 resize-none h-24 text-sm"
+                  />
                 </>
               )}
 
               {modalType === 'letter' && (
-                <div className={`p-6 rounded-xl border max-h-[60vh] overflow-y-auto custom-scrollbar ${isDark ? 'bg-white/5 border-white/10' : 'bg-gray-50 border-gray-200'}`}>
-                  <div className={`whitespace-pre-wrap text-sm leading-relaxed font-serif ${isDark ? 'text-gray-300' : 'text-gray-800'}`}>
+                <div className="p-4 sm:p-6 rounded-xl border border-gray-200 bg-gray-50 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                  <div className="whitespace-pre-wrap text-sm leading-relaxed font-serif text-gray-800">
                     {modalTarget?.formalLetter || 'No letter was generated for this issue.'}
                   </div>
                   {modalTarget?.translatedLetter && (
-                    <div className={`mt-6 pt-6 border-t ${isDark ? 'border-white/10' : 'border-gray-200'}`}>
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Translated Version ({modalTarget?.language})</p>
-                      <div className={`whitespace-pre-wrap text-sm leading-relaxed font-serif ${isDark ? 'text-gray-300' : 'text-gray-800'}`}>
+                    <div className="mt-5 pt-5 border-t border-gray-200">
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                        Translated Version ({modalTarget?.language || 'Regional'})
+                      </p>
+                      <div className="whitespace-pre-wrap text-sm leading-relaxed font-devanagari text-gray-800">
                         {modalTarget?.translatedLetter}
                       </div>
                     </div>
@@ -1207,22 +1585,43 @@ const Admin = () => {
                 </div>
               )}
 
-              <div className="flex space-x-3">
+              <div className="flex gap-3">
                 {modalType !== 'letter' && (
-                  <button onClick={() => setModalOpen(false)} className={`flex-1 py-3 rounded-xl border transition-all ${isDark ? 'border-white/10 text-gray-300 hover:bg-white/5' : 'border-gray-200 text-gray-600 hover:bg-gray-100'}`}>Cancel</button>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="flex-1 min-h-[42px] py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
                 )}
                 {modalType !== 'letter' ? (
-                  <button 
-                    onClick={submitModal} 
+                  <button
+                    type="button"
+                    onClick={submitModal}
                     disabled={resolveUploading}
-                    className={`flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold shadow-lg shadow-blue-500/20 hover:shadow-blue-500/40 transition-all ${resolveUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className="civic-btn flex-1 min-h-[42px] py-2.5 rounded-xl bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] text-white text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     {resolveUploading ? 'Uploading...' : 'Confirm'}
                   </button>
                 ) : (
-                  <button onClick={() => setModalOpen(false)} className={`w-full py-3 rounded-xl font-bold transition-all ${isDark ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}>
-                    Close
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => downloadPDF(modalTarget)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 font-semibold text-sm transition-colors cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="flex-1 min-h-[42px] py-2.5 rounded-xl font-bold text-sm bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </>
                 )}
               </div>
             </motion.div>
@@ -1230,7 +1629,8 @@ const Admin = () => {
         )}
       </AnimatePresence>
 
-    </div>
+      </div>
+    </motion.div>
   );
 };
 

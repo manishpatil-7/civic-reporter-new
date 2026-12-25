@@ -2,6 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import connectDB from "./config/db.js";
+import { initWorker } from "./utils/yoloInference.js";
 import dns from "dns";
 import complaintRoutes from "./routes/complaint.js";
 import uploadRoutes from "./routes/upload.js";
@@ -22,6 +23,13 @@ console.log("Starting server...");
 
 // Connect DB
 connectDB();
+
+// Pre-warm local YOLO worker in RAM for instant inference
+try {
+  initWorker();
+} catch (wErr) {
+  console.warn("Worker warmup note:", wErr.message);
+}
 
 const app = express();
 

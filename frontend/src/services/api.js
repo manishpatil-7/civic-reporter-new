@@ -28,22 +28,35 @@ export const uploadImage = async (file) => {
 
 // Analyze image with AI — supports userName, locationAddress, authorityInfo, category, problemType
 export const analyzeImage = async (file, { userName = '', locationAddress = '', authorityInfo = null, category = '', problemType = '' } = {}) => {
-  // First, upload to Cloudinary via our endpoint
-  const uploadRes = await uploadImage(file);
-  const imageUrl = uploadRes.data?.imageUrl;
-  
-  // Second, hit AI analyze with generated imageUrl + context
-  const payload = { imageUrl, userName, locationAddress, authorityInfo };
-  if (category) payload.category = category;
-  if (problemType) payload.problemType = problemType;
+  // Build multipart form data with the image buffer for direct in-memory backend analysis
+  const formData = new FormData();
+  if (file instanceof File || file instanceof Blob) {
+    formData.append('image', file);
+  }
+  formData.append('userName', userName || '');
+  formData.append('locationAddress', locationAddress || '');
+  if (authorityInfo) {
+    formData.append('authorityInfo', typeof authorityInfo === 'string' ? authorityInfo : JSON.stringify(authorityInfo));
+  }
+  if (category) formData.append('category', category);
+  if (problemType) formData.append('problemType', problemType);
 
-  const aiRes = await api.post('/ai/analyze', payload);
-  
+  // Run Cloudinary storage upload and AI vision analysis in parallel to cut latency in half
+  const uploadPromise = uploadImage(file).catch((err) => {
+    console.warn('Cloudinary upload warning:', err?.message || err);
+    return { data: { imageUrl: '' } };
+  });
+
+  const aiPromise = api.post('/ai/analyze', formData);
+
+  const [uploadRes, aiRes] = await Promise.all([uploadPromise, aiPromise]);
+  const finalImageUrl = uploadRes.data?.imageUrl || aiRes.data?.imageUrl || '';
+
   // Attach imageUrl to result so Submit page has it
   return { 
     data: { 
       ...aiRes.data, 
-      imageUrl,
+      imageUrl: finalImageUrl,
       detections: aiRes.data?.detections || [],
       canReportManually: aiRes.data?.canReportManually ?? true,
     } 

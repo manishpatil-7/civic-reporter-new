@@ -1,426 +1,667 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, useSpring, useMotionValue, useInView, animate } from 'framer-motion';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { motion, useInView, animate, AnimatePresence } from 'framer-motion';
 import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import AdvancedMarker from '../components/AdvancedMarker';
 import { getComplaints } from '../services/api';
 import ComplaintCard from '../components/ComplaintCard';
 import EmptyState from '../components/EmptyState';
-import TiltCard from '../components/TiltCard';
-import { useTheme } from '../context/ThemeContext';
-import { Filter, Layers, Clock, CheckCircle2, AlertTriangle, Map as MapIcon, TrendingUp, Activity, Zap } from 'lucide-react';
-import Badge from '../components/Badge';
-
-/* CSS filter-based dark mode for the map */
-const darkMapFilterStyle = {
-  filter: 'invert(90%) hue-rotate(180deg)',
-  WebkitFilter: 'invert(90%) hue-rotate(180deg)',
-};
+import {
+  StatsGridSkeleton,
+  ComplaintListSkeleton,
+  MapPanelSkeleton,
+} from '../components/Skeletons';
+import {
+  pageTransition,
+  fadeUpItem,
+  staggerContainer,
+  tabPanelTransition,
+  CIVIC_EASE,
+} from '../utils/motion';
+import {
+  Layers, Clock, CheckCircle2, AlertTriangle, Map as MapIcon,
+  Zap, Construction, Trash2, Lightbulb, Droplets, ChevronRight,
+  LayoutGrid, RefreshCw
+} from 'lucide-react';
 
 const mapContainerStyle = { width: '100%', height: '100%' };
-const defaultCenter = { lat: 28.6139, lng: 77.2090 };
+const defaultCenter = { lat: 20.5937, lng: 78.9629 };
 
-// Animated Counter Component
-const AnimatedCounter = ({ value, duration = 2 }) => {
+/* ── Department config ───────────────────────────────────────── */
+const DEPT_CONFIG = [
+  {
+    id: 'road',
+    label: 'Road & Infrastructure',
+    shortLabel: 'Roads',
+    icon: Construction,
+    accent: '#B54708',
+    bg: '#FEF6EE',
+    border: '#F9DBAF',
+    keys: ['pothole', 'road', 'road damage', 'crack', 'asphalt'],
+  },
+  {
+    id: 'sanitation',
+    label: 'Sanitation & Waste',
+    shortLabel: 'Sanitation',
+    icon: Trash2,
+    accent: '#08745A',
+    bg: '#E8F6F0',
+    border: '#B8E5D2',
+    keys: ['garbage', 'waste', 'sanitation', 'litter', 'dumping', 'trash'],
+  },
+  {
+    id: 'electricity',
+    label: 'Electricity & Lighting',
+    shortLabel: 'Electricity',
+    icon: Lightbulb,
+    accent: '#7A3DB8',
+    bg: '#F5F0FF',
+    border: '#D9C5FA',
+    keys: ['streetlight', 'street light', 'electricity', 'power', 'light', 'pole'],
+  },
+  {
+    id: 'water',
+    label: 'Water & Drainage',
+    shortLabel: 'Water',
+    icon: Droplets,
+    accent: '#1570EF',
+    bg: '#EFF8FF',
+    border: '#B2DDFF',
+    keys: ['water', 'drainage', 'flood', 'sewage', 'pipe', 'drain'],
+  },
+  {
+    id: 'general',
+    label: 'General Issues',
+    shortLabel: 'General',
+    icon: AlertTriangle,
+    accent: '#344054',
+    bg: '#F9FAFB',
+    border: '#EAECF0',
+    keys: [],
+  },
+];
+
+function getDeptId(problemType = '') {
+  const pt = problemType.toLowerCase().trim();
+  for (const dept of DEPT_CONFIG) {
+    if (dept.id === 'general') continue;
+    if (dept.keys.some((k) => pt.includes(k))) return dept.id;
+  }
+  return 'general';
+}
+
+const SEV_ORDER = { High: 3, Medium: 2, Low: 1 };
+
+/* ── Animated counter ───────────────────────────────────────── */
+const AnimatedCounter = ({ value, duration = 0.65 }) => {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true });
-  const [displayValue, setDisplayValue] = useState(0);
-
+  const [display, setDisplay] = useState(0);
   useEffect(() => {
-    if (isInView) {
-      const controls = animate(0, value, {
-        duration,
-        onUpdate: (latest) => setDisplayValue(Math.round(latest)),
-        ease: "easeOut"
-      });
-      return () => controls.stop();
-    }
+    if (!isInView) return;
+    const ctrl = animate(0, value, {
+      duration,
+      ease: CIVIC_EASE,
+      onUpdate: (v) => setDisplay(Math.round(v)),
+    });
+    return () => ctrl.stop();
   }, [isInView, value, duration]);
-
-  return <span ref={ref} className="stat-counter">{displayValue}</span>;
+  return <span ref={ref}>{display}</span>;
 };
 
-// Glowing Stat Card
-const StatCard = ({ value, label, icon: Icon, color, delay = 0, loading = false }) => {
+/* ── KPI Card ───────────────────────────────────────────────── */
+const KpiCard = ({ value, label, icon: Icon }) => (
+  <motion.div
+    variants={fadeUpItem}
+    className="rounded-xl border border-[var(--color-border)] bg-white p-3.5 sm:p-4 flex flex-col min-[390px]:flex-row items-start min-[390px]:items-center gap-2 min-[390px]:gap-3 shadow-xs"
+  >
+    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--color-brand-050)]">
+      <Icon className="w-4 h-4 text-[var(--color-brand-700)]" />
+    </div>
+    <div className="min-w-0">
+      <p className="kpi-value leading-none tabular-nums">
+        <AnimatedCounter value={value} />
+      </p>
+      <p className="kpi-label mt-1 leading-tight">{label}</p>
+    </div>
+  </motion.div>
+);
+
+/* ── Department Section ─────────────────────────────────────── */
+const DeptSection = ({ dept, complaints }) => {
+  const cfg = DEPT_CONFIG.find((d) => d.id === dept) || DEPT_CONFIG[DEPT_CONFIG.length - 1];
+  const Icon = cfg.icon;
+
+  return (
+    <motion.section
+      variants={tabPanelTransition}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      className="mb-8 last:mb-0"
+    >
+      {/* Dept header */}
+      <div
+        className="flex items-center gap-3 mb-4 pb-3 border-b"
+        style={{ borderColor: cfg.border }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}
+        >
+          <Icon className="w-4 h-4" style={{ color: cfg.accent }} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-display text-sm sm:text-base font-bold tracking-tight text-[var(--color-text)] truncate">
+            {cfg.label}
+          </h2>
+        </div>
+        <span
+          className="text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums shrink-0"
+          style={{ background: cfg.bg, color: cfg.accent, border: `1px solid ${cfg.border}` }}
+        >
+          {complaints.length} issue{complaints.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {/* Cards grid — generous column sizing from 320px to 2560px */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
+        {complaints.map((c) => (
+          <ComplaintCard key={c._id || c.id} complaint={c} />
+        ))}
+      </div>
+    </motion.section>
+  );
+};
+
+/* ── Main Dashboard ─────────────────────────────────────────── */
+const Dashboard = () => {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDept = searchParams.get('dept');
+
+  const [complaints, setComplaints] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeDept, setActiveDept] = useState(
+    initialDept && DEPT_CONFIG.some((d) => d.id === initialDept) ? initialDept : 'all'
+  );
+  const [severityFilter, setSeverityFilter] = useState('All');
+  const [mobileView, setMobileView] = useState('feed'); // 'feed' | 'map' (< lg)
+  const [selectedMarker, setSelectedMarker] = useState(null);
+  const [mapInstance, setMapInstance] = useState(null);
+
+  const { isLoaded } = useJsApiLoader({
+    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
+    mapIds: ['civic_map'],
+    libraries: ['marker'],
+  });
+
+  const handleRefreshDashboard = useCallback(() => {
+    setRefreshing(true);
+    getComplaints()
+      .then((res) => setComplaints(Array.isArray(res.data) ? res.data : []))
+      .catch(console.error)
+      .finally(() => {
+        setLoading(false);
+        setRefreshing(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getComplaints()
+      .then((res) => {
+        if (active) setComplaints(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(console.error)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSelectDept = (deptId) => {
+    setActiveDept(deptId);
+    if (deptId === 'all') {
+      searchParams.delete('dept');
+    } else {
+      searchParams.set('dept', deptId);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  /* ── Filter by severity before grouping/sorting ─────────────── */
+  const filteredComplaints = useMemo(() => {
+    if (severityFilter === 'All') return complaints;
+    return complaints.filter((c) => c.severity === severityFilter);
+  }, [complaints, severityFilter]);
+
+  /* ── Group & sort complaints by department ────────────────── */
+  const grouped = useMemo(() => {
+    const map = {};
+    for (const dept of DEPT_CONFIG) map[dept.id] = [];
+
+    for (const c of filteredComplaints) {
+      const id = getDeptId(c.problemType);
+      map[id].push(c);
+    }
+
+    for (const id of Object.keys(map)) {
+      map[id].sort((a, b) => {
+        const sevDiff = (SEV_ORDER[b.severity] || 2) - (SEV_ORDER[a.severity] || 2);
+        if (sevDiff !== 0) return sevDiff;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+    }
+    return map;
+  }, [filteredComplaints]);
+
+  /* Departments that actually have complaints */
+  const activeDepts = useMemo(
+    () => DEPT_CONFIG.filter((d) => (grouped[d.id] || []).length > 0),
+    [grouped]
+  );
+
+  /* Complaints shown on map (respect department + severity filter) */
+  const mapComplaints = useMemo(() => {
+    if (activeDept === 'all') return filteredComplaints;
+    return grouped[activeDept] || [];
+  }, [activeDept, filteredComplaints, grouped]);
+
+  /* Stats */
+  const pendingCount = complaints.filter((c) => c.status === 'Pending').length;
+  const inProgressCount = complaints.filter((c) => c.status === 'In Progress').length;
+  const resolvedCount = complaints.filter((c) => c.status === 'Resolved').length;
+  const highPriorityCount = complaints.filter(
+    (c) => c.severity === 'High' && c.status !== 'Resolved'
+  ).length;
+
+  const onMapLoad = useCallback(
+    (map) => {
+      if (mapComplaints.length > 0 && window.google) {
+        const bounds = new window.google.maps.LatLngBounds();
+        mapComplaints.forEach((c) => {
+          if (c.location?.lat) bounds.extend({ lat: c.location.lat, lng: c.location.lng });
+        });
+        if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48 });
+      }
+    },
+    [mapComplaints]
+  );
+
+  const isInitialLoad = loading && complaints.length === 0;
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.5 }}
-      whileHover={{ scale: 1.05, y: -5 }}
-      className="relative group"
+      variants={pageTransition}
+      initial="initial"
+      animate="animate"
+      className="min-h-screen pt-20 pb-14 bg-[var(--color-canvas)]"
     >
-      <div className={`absolute inset-0 bg-gradient-to-br ${color} opacity-0 group-hover:opacity-20 rounded-2xl blur-xl transition-opacity`} />
-      <div className="relative p-5 rounded-2xl border text-center backdrop-blur-sm transition-all bg-white shadow-sm border-slate-100 hover:border-slate-200">
-        <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${color} bg-opacity-20 flex items-center justify-center mx-auto mb-3`}>
-          <Icon className="w-5 h-5 text-emerald-700" />
+      <div className="civic-container">
+        {/* ── PAGE HEADER ────────────────────────────────────── */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pt-3">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-600" />
+              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+                Live Data · Real-time updates
+              </span>
+            </div>
+            <h1
+              className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
+              style={{ fontSize: 'var(--text-h1)' }}
+            >
+              City Dashboard
+            </h1>
+            <p className="text-sm mt-1 text-[var(--color-text-muted)]">
+              Live civic complaints grouped by municipal department and severity.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRefreshDashboard}
+            disabled={refreshing}
+            className="civic-btn self-start sm:self-auto inline-flex items-center gap-2 min-h-[38px] px-3.5 py-2 rounded-lg border border-[var(--color-border)] bg-white hover:border-[var(--color-brand-600)] text-xs font-semibold text-[var(--color-text)] shadow-xs disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[var(--color-brand-700)] ${refreshing ? 'animate-spin' : ''}`} />
+            <span>{refreshing ? 'Refreshing...' : 'Refresh Data'}</span>
+          </button>
         </div>
-        {loading ? (
-          <div className="h-9 shimmer rounded-lg w-16 mx-auto mb-1"></div>
+
+        {/* ── KPI STRIP ──────────────────────────────────────── */}
+        {isInitialLoad ? (
+          <StatsGridSkeleton count={4} className="mb-6" />
         ) : (
-          <p className={`text-3xl font-extrabold bg-gradient-to-r ${color} bg-clip-text text-transparent`}>
-            <AnimatedCounter value={value} />
-          </p>
+          <motion.div
+            variants={staggerContainer}
+            initial="initial"
+            animate="animate"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6"
+          >
+            <KpiCard value={complaints.length} label="Total Issues" icon={Layers} />
+            <KpiCard value={resolvedCount}      label="Resolved"     icon={CheckCircle2} />
+            <KpiCard value={pendingCount}       label="Pending"      icon={Clock} />
+            <KpiCard value={inProgressCount}    label="In Progress"  icon={Zap} />
+          </motion.div>
         )}
-        <p className="text-xs font-semibold uppercase tracking-widest mt-1 text-slate-500">{label}</p>
+
+        {/* Priority alert */}
+        <AnimatePresence>
+          {!isInitialLoad && highPriorityCount > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: CIVIC_EASE }}
+              className="mb-6 flex items-center gap-3 px-4 py-3 rounded-xl border border-[#F5A09B] bg-[var(--color-danger-soft)]"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--color-danger)]" />
+              <p className="text-xs sm:text-sm font-semibold text-[var(--color-danger)]">
+                {highPriorityCount} high-priority issue{highPriorityCount > 1 ? 's' : ''} require immediate attention
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── MOBILE VIEW SWITCHER (< lg) ───────────────────────── */}
+        <div className="flex lg:hidden p-1 rounded-xl border border-[var(--color-border)] bg-white mb-5 shadow-xs">
+          {[
+            { id: 'feed', label: `Issues (${filteredComplaints.length})`, icon: LayoutGrid },
+            { id: 'map',  label: 'Heatmap View', icon: MapIcon },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = mobileView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMobileView(tab.id)}
+                className={`relative flex-1 flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 ${
+                  active ? 'text-[var(--color-brand-800)]' : 'text-[var(--color-text-muted)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="dashboard-mobile-tab"
+                    transition={{ duration: 0.2, ease: CIVIC_EASE }}
+                    className="absolute inset-0 rounded-lg bg-[var(--color-brand-050)] border border-[#C5E8D8]"
+                  />
+                )}
+                <Icon className="w-3.5 h-3.5 relative z-10 shrink-0" />
+                <span className="relative z-10 truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ── MAIN GRID: STICKY MAP + DEPARTMENT FEED ──────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Map panel — sticky on lg+ */}
+          <div
+            className={`lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 ${
+              mobileView === 'map' ? 'block' : 'hidden lg:block'
+            }`}
+          >
+            {isInitialLoad ? (
+              <MapPanelSkeleton heightClass="h-72 lg:h-80" />
+            ) : (
+              <div className="rounded-xl border border-[var(--color-border)] bg-white overflow-hidden shadow-sm">
+                <div className="p-4 flex items-center justify-between gap-2 border-b border-[var(--color-border)]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapIcon className="w-4 h-4 text-[var(--color-brand-700)] shrink-0" />
+                    <span className="font-display text-sm font-bold text-[var(--color-text)] truncate">
+                      Issue Heatmap
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 text-[11px] font-medium text-[var(--color-text-subtle)] shrink-0">
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Done</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />Med</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" />High</span>
+                  </div>
+                </div>
+
+                <div className="h-72 lg:h-80 relative">
+                  {!isLoaded ? (
+                    <div className="w-full h-full shimmer" />
+                  ) : (
+                    <GoogleMap
+                      mapContainerStyle={mapContainerStyle}
+                      center={defaultCenter}
+                      zoom={12}
+                      options={{
+                        disableDefaultUI: true,
+                        zoomControl: true,
+                        gestureHandling: 'cooperative',
+                        mapId: 'civic_map',
+                      }}
+                      onLoad={(map) => {
+                        setMapInstance(map);
+                        onMapLoad(map);
+                      }}
+                    >
+                      {mapInstance &&
+                        mapComplaints.map((c) => {
+                          const icon =
+                            c.status === 'Resolved'
+                              ? 'http://maps.google.com/mapfiles/ms/icons/green-dot.png'
+                              : c.severity === 'High'
+                                ? 'http://maps.google.com/mapfiles/ms/icons/red-dot.png'
+                                : 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
+                          return (
+                            c.location?.lat && (
+                              <AdvancedMarker
+                                key={c._id || c.id}
+                                map={mapInstance}
+                                position={{ lat: c.location.lat, lng: c.location.lng }}
+                                icon={icon}
+                                onClick={() => setSelectedMarker(c)}
+                              />
+                            )
+                          );
+                        })}
+
+                      {selectedMarker && selectedMarker.location?.lat && (
+                        <InfoWindowF
+                          position={{
+                            lat: selectedMarker.location.lat,
+                            lng: selectedMarker.location.lng,
+                          }}
+                          onCloseClick={() => setSelectedMarker(null)}
+                        >
+                          <div className="p-1.5 font-sans min-w-[165px]">
+                            <p className="font-bold text-gray-900 text-xs capitalize m-0">
+                              {selectedMarker.problemType}
+                            </p>
+                            <p className="text-[11px] text-gray-500 mt-0.5 mb-2">
+                              {selectedMarker.severity} · {selectedMarker.status}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/details/${selectedMarker.id || selectedMarker._id}`)}
+                              className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                            >
+                              Open case dossier →
+                            </button>
+                          </div>
+                        </InfoWindowF>
+                      )}
+                    </GoogleMap>
+                  )}
+                </div>
+
+                {/* Department mini-legend */}
+                {activeDepts.length > 0 && (
+                  <div className="p-3 space-y-1 border-t border-[var(--color-border)]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider px-2 pb-1 text-[var(--color-text-subtle)]">
+                      Active Departments
+                    </p>
+                    {activeDepts.map((dept) => {
+                      const Icon = dept.icon;
+                      const isActive = activeDept === dept.id;
+                      return (
+                        <button
+                          key={dept.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectDept(isActive ? 'all' : dept.id);
+                            setMobileView('feed');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors duration-150 text-left hover:bg-gray-50"
+                          style={{
+                            background: isActive ? dept.bg : undefined,
+                            border: `1px solid ${isActive ? dept.border : 'transparent'}`,
+                          }}
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: dept.accent }} />
+                          <span className="text-xs font-medium flex-1 text-[var(--color-text)] truncate">
+                            {dept.label}
+                          </span>
+                          <span className="text-[11px] font-bold tabular-nums shrink-0" style={{ color: dept.accent }}>
+                            {(grouped[dept.id] || []).length}
+                          </span>
+                          <ChevronRight className="w-3 h-3 text-[var(--color-text-subtle)] shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Issue feed — department sections */}
+          <div
+            className={`lg:col-span-7 xl:col-span-8 min-w-0 ${
+              mobileView === 'feed' ? 'block' : 'hidden lg:block'
+            }`}
+          >
+            {/* Responsive filter toolbar: Departments + Severity */}
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-5">
+              {/* Dept filter pills */}
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => handleSelectDept('all')}
+                  className="flex items-center gap-1.5 min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 border cursor-pointer"
+                  style={{
+                    background: activeDept === 'all' ? 'var(--color-brand-700)' : '#ffffff',
+                    color: activeDept === 'all' ? '#ffffff' : 'var(--color-text-muted)',
+                    borderColor: activeDept === 'all' ? 'var(--color-brand-700)' : 'var(--color-border)',
+                  }}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>All Departments</span>
+                </button>
+                {activeDepts.map((dept) => {
+                  const Icon = dept.icon;
+                  const active = activeDept === dept.id;
+                  return (
+                    <button
+                      key={dept.id}
+                      type="button"
+                      onClick={() => handleSelectDept(active ? 'all' : dept.id)}
+                      className="flex items-center gap-1.5 min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 border cursor-pointer"
+                      style={{
+                        background: active ? dept.bg : '#ffffff',
+                        color: active ? dept.accent : 'var(--color-text-muted)',
+                        borderColor: active ? dept.border : 'var(--color-border)',
+                      }}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{dept.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Severity filter pills */}
+              <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--color-border)] bg-white self-start xl:self-auto shrink-0">
+                {['All', 'High', 'Medium', 'Low'].map((sev) => {
+                  const isActive = severityFilter === sev;
+                  return (
+                    <button
+                      key={sev}
+                      type="button"
+                      onClick={() => setSeverityFilter(sev)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors duration-150 ${
+                        isActive
+                          ? 'bg-[var(--color-brand-700)] text-white'
+                          : 'text-[var(--color-text-muted)] hover:bg-gray-100'
+                      }`}
+                    >
+                      {sev}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Content */}
+            {isInitialLoad ? (
+              <ComplaintListSkeleton
+                count={6}
+                columns="grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3"
+              />
+            ) : activeDept !== 'all' ? (
+              displayedLength(grouped[activeDept]) === 0 ? (
+                <EmptyState
+                  icon={CheckCircle2}
+                  heading="No matching issues"
+                  message="No complaints match the current department and severity filter."
+                  ctaText="Reset filters"
+                  ctaAction={() => {
+                    handleSelectDept('all');
+                    setSeverityFilter('All');
+                  }}
+                />
+              ) : (
+                <AnimatePresence mode="wait">
+                  <DeptSection
+                    key={`${activeDept}-${severityFilter}`}
+                    dept={activeDept}
+                    complaints={grouped[activeDept] || []}
+                  />
+                </AnimatePresence>
+              )
+            ) : activeDepts.length === 0 ? (
+              <EmptyState
+                icon={CheckCircle2}
+                heading={severityFilter === 'All' ? 'No issues reported' : `No ${severityFilter} severity issues`}
+                message={
+                  severityFilter === 'All'
+                    ? 'The city is clean! No complaints have been submitted yet.'
+                    : 'Try selecting a different severity filter or reset all filters.'
+                }
+                ctaText={severityFilter !== 'All' ? 'Show all severities' : undefined}
+                ctaAction={severityFilter !== 'All' ? () => setSeverityFilter('All') : undefined}
+              />
+            ) : (
+              <AnimatePresence mode="wait">
+                <div key={severityFilter}>
+                  {activeDepts.map((dept) => (
+                    <DeptSection
+                      key={dept.id}
+                      dept={dept.id}
+                      complaints={grouped[dept.id]}
+                    />
+                  ))}
+                </div>
+              </AnimatePresence>
+            )}
+          </div>
+        </div>
       </div>
     </motion.div>
   );
 };
 
-// Pulsing Marker Component
-const PulsingMarker = ({ map, position, icon, onClick, severity, status }) => {
-  const getPulseColor = () => {
-    if (status === 'Resolved') return 'bg-green-500';
-    if (severity === 'High') return 'bg-red-500';
-    return 'bg-yellow-500';
-  };
-
-  return (
-    <div className="relative">
-      {/* Pulse Ring */}
-      <div className={`absolute inset-0 ${getPulseColor()} rounded-full animate-ping opacity-20`} />
-      <AdvancedMarker
-        map={map}
-        position={position}
-        icon={icon}
-        onClick={onClick}
-      />
-    </div>
-  );
-};
-
-const Dashboard = () => {
-  const [complaints, setComplaints] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('All');
-  const [selectedMarker, setSelectedMarker] = useState(null);
-  const [mapInstance, setMapInstance] = useState(null);
-  const [hoveredCard, setHoveredCard] = useState(null);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
-
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
-    mapIds: ['civic_map'],
-    libraries: ['marker']
-  });
-
-  useEffect(() => {
-    const fetchComplaints = async () => {
-      try {
-        const res = await getComplaints();
-        setComplaints(res.data);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchComplaints();
-  }, []);
-
-  const filtered = filter === 'All' 
-    ? complaints 
-    : complaints.filter(c => c.severity === filter);
-
-  // Stats
-  const pendingCount = complaints.filter(c => c.status === 'Pending').length;
-  const inProgressCount = complaints.filter(c => c.status === 'In Progress').length;
-  const resolvedCount = complaints.filter(c => c.status === 'Resolved').length;
-  const highPriorityCount = complaints.filter(c => c.severity === 'High' && c.status !== 'Resolved').length;
-
-  const onMapLoad = useCallback((map) => {
-    if (filtered.length > 0 && window.google) {
-      const bounds = new window.google.maps.LatLngBounds();
-      filtered.forEach(c => {
-        if (c.location && c.location.lat && c.location.lng) {
-          bounds.extend({ lat: c.location.lat, lng: c.location.lng });
-        }
-      });
-      if (!bounds.isEmpty()) {
-        map.fitBounds(bounds, { padding: 50 });
-      }
-    }
-  }, [filtered]);
-
-  return (
-    <div className="min-h-screen pt-24 px-6 max-w-7xl mx-auto">
-      {/* Header with Animation */}
-      <motion.div 
-        className="flex flex-col md:flex-row md:items-end justify-between mb-8 space-y-4 md:space-y-0"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-      >
-        <div>
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-            className="flex items-center gap-2 mb-2"
-          >
-            <Badge>Live Data</Badge>
-            <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-              Real-time updates
-            </span>
-          </motion.div>
-          <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900">
-            City <span className="text-emerald-700">Dashboard</span>
-          </h1>
-          <p className="mt-2 text-slate-500 text-lg">Live view of civic issues reported in your area.</p>
-        </div>
-        
-        {/* Filter Pills with Animation */}
-        <motion.div 
-          className={`flex flex-wrap gap-2 p-1.5 rounded-2xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-gray-100 border-gray-200'}`}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          {['All', 'High', 'Medium', 'Low'].map((f, i) => (
-            <motion.button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`relative px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                filter === f 
-                  ? 'text-white' 
-                  : (isDark ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900')
-              }`}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 * i }}
-            >
-              {filter === f && (
-                <motion.div
-                  layoutId="activeFilter"
-                  className="absolute inset-0 bg-emerald-600 rounded-xl"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
-              <span className="relative z-10">{f}</span>
-            </motion.button>
-          ))}
-        </motion.div>
-      </motion.div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Analytics & Map View */}
-        <div className="lg:col-span-1 space-y-6">
-          {/* Stats Overview */}
-          <motion.div 
-            className={`p-6 rounded-3xl ${isDark ? 'glass-premium' : 'bg-white border border-gray-100 shadow-lg'}`}
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-              <Activity className="w-5 h-5 text-blue-400" />
-              <span>Overview</span>
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <StatCard 
-                value={complaints.length} 
-                label="Total Issues" 
-                icon={Layers} 
-                color="from-emerald-400 to-emerald-600"
-                delay={0.1}
-                loading={loading}
-              />
-              <StatCard 
-                value={resolvedCount} 
-                label="Resolved" 
-                icon={CheckCircle2} 
-                color="from-emerald-400 to-emerald-600"
-                delay={0.2}
-                loading={loading}
-              />
-              <StatCard 
-                value={pendingCount} 
-                label="Pending" 
-                icon={Clock} 
-                color="from-amber-400 to-amber-600"
-                delay={0.3}
-                loading={loading}
-              />
-              <StatCard 
-                value={inProgressCount} 
-                label="In Progress" 
-                icon={Zap} 
-                color="from-blue-400 to-blue-600"
-                delay={0.4}
-                loading={loading}
-              />
-            </div>
-            
-            {/* Priority Alert */}
-            {!loading && highPriorityCount > 0 && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="mt-4 p-4 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-3"
-              >
-                <div className="w-10 h-10 bg-red-500/20 rounded-full flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-red-400" />
-                </div>
-                <div>
-                  <p className="font-semibold text-red-300">{highPriorityCount} High Priority</p>
-                  <p className="text-sm text-red-400/70">Requires immediate attention</p>
-                </div>
-              </motion.div>
-            )}
-          </motion.div>
-
-          {/* Enhanced Map */}
-          <motion.div 
-            className={`p-5 rounded-3xl relative overflow-hidden ${isDark ? 'glass-premium' : 'bg-white border border-gray-100 shadow-lg'}`}
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <MapIcon className="w-5 h-5 text-purple-400" />
-                <span>Issue Heatmap</span>
-              </h3>
-              <div className="flex gap-2">
-                {[
-                  { color: 'bg-green-500', label: 'Resolved' },
-                  { color: 'bg-yellow-500', label: 'Medium' },
-                  { color: 'bg-red-500', label: 'High' },
-                ].map(item => (
-                  <div key={item.label} className="flex items-center gap-1 text-xs text-gray-500">
-                    <span className={`w-2 h-2 rounded-full ${item.color}`} />
-                    <span>{item.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            <div className={`h-80 rounded-2xl overflow-hidden shadow-inner border relative ${isDark ? 'border-white/5' : 'border-gray-200'}`} style={isDark ? darkMapFilterStyle : {}}>
-              {!isLoaded ? (
-                <div className={`w-full h-full flex items-center justify-center ${isDark ? 'bg-slate-800/50' : 'bg-gray-100'}`}>
-                  <motion.div
-                    className="w-10 h-10 border-3 border-blue-500 border-t-transparent rounded-full"
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  />
-                </div>
-              ) : (
-                <GoogleMap
-                  mapContainerStyle={mapContainerStyle}
-                  center={defaultCenter}
-                  zoom={12}
-                  options={{
-                    disableDefaultUI: true,
-                    zoomControl: true,
-                    zoomControlOptions: {
-                      position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM,
-                    },
-                    gestureHandling: 'cooperative',
-                    mapId: 'civic_map',
-                  }}
-                  onLoad={(map) => { setMapInstance(map); onMapLoad(map); }}
-                >
-                  {mapInstance && filtered.map(c => {
-                    const getMarkerIcon = (complaint) => {
-                      if (complaint.status === 'Resolved') return 'http://maps.google.com/mapfiles/ms/icons/green-dot.png';
-                      if (complaint.severity === 'High') return 'http://maps.google.com/mapfiles/ms/icons/red-dot.png';
-                      return 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
-                    };
-                    
-                    return c.location && c.location.lat && (
-                      <AdvancedMarker
-                        key={c._id || c.id}
-                        map={mapInstance}
-                        position={{ lat: c.location.lat, lng: c.location.lng }}
-                        icon={getMarkerIcon(c)}
-                        onClick={() => setSelectedMarker(c)}
-                      />
-                    );
-                  })}
-
-                  {selectedMarker && (
-                    <InfoWindowF
-                      position={{ lat: selectedMarker.location.lat, lng: selectedMarker.location.lng }}
-                      onCloseClick={() => setSelectedMarker(null)}
-                    >
-                      <div style={{ padding: '8px', fontFamily: 'system-ui, sans-serif', minWidth: '150px' }}>
-                        <p style={{ fontWeight: 700, color: '#1a1a2e', margin: 0, fontSize: '14px' }}>
-                          {selectedMarker.problemType}
-                        </p>
-                        <p style={{ fontSize: '12px', color: '#64748b', margin: '4px 0 0' }}>
-                          {selectedMarker.severity} Severity
-                        </p>
-                        <p style={{ fontSize: '11px', color: '#94a3b8', margin: '4px 0 0' }}>
-                          {selectedMarker.status}
-                        </p>
-                      </div>
-                    </InfoWindowF>
-                  )}
-                </GoogleMap>
-              )}
-              
-              {/* Map Overlay Effect */}
-              {isDark && <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#0B0F19]/50 to-transparent" />}
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Complaint Cards Grid */}
-        <div className="lg:col-span-2">
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="p-5 rounded-2xl border bg-white shadow-sm flex flex-col gap-4">
-                  <div className="h-48 shimmer rounded-xl w-full"></div>
-                  <div className="flex gap-2">
-                    <div className="w-16 h-6 shimmer rounded-full"></div>
-                    <div className="w-20 h-6 shimmer rounded-full"></div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="h-5 shimmer rounded w-3/4"></div>
-                    <div className="h-4 shimmer rounded w-1/2"></div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    <div className="w-24 h-4 shimmer rounded"></div>
-                    <div className="w-8 h-8 shimmer rounded-full"></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <EmptyState 
-              icon={CheckCircle2}
-              heading="You're all caught up!"
-              message="There are no complaints matching your current filter criteria."
-              ctaText="View all complaints"
-              ctaAction={() => setFilter('All')}
-              isDark={isDark}
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {filtered.map((complaint, index) => (
-                <motion.div
-                  key={complaint.id || complaint._id}
-                  initial={{ opacity: 0, y: 30 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  whileHover={{ y: -5 }}
-                >
-                  <TiltCard tiltAmount={5}>
-                    <ComplaintCard complaint={complaint} />
-                  </TiltCard>
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
+function displayedLength(arr) {
+  return Array.isArray(arr) ? arr.length : 0;
+}
 
 export default Dashboard;

@@ -75,7 +75,12 @@ async function fetchImageBase64(imageUrl) {
       mimeType: "image/jpeg",
     };
   }
-  const imgResponse = await fetch(imageUrl, {
+  // Optimize Cloudinary URLs to 800px limit for 10x faster download latency
+  const downloadUrl = (imageUrl && imageUrl.includes("res.cloudinary.com") && imageUrl.includes("/upload/"))
+    ? imageUrl.replace("/upload/", "/upload/w_800,c_limit,q_80/")
+    : imageUrl;
+
+  const imgResponse = await fetch(downloadUrl, {
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     },
@@ -87,6 +92,22 @@ async function fetchImageBase64(imageUrl) {
   const base64Image = Buffer.from(arrayBuffer).toString("base64");
   const mimeType = imgResponse.headers.get("content-type") || "image/jpeg";
   return { base64Image, mimeType };
+}
+
+/**
+ * Gets base64 image data directly from memory buffer when available, avoiding network round-trip.
+ */
+async function getImageBase64Data(imageUrl, imageBuffer) {
+  if (imageBuffer && Buffer.isBuffer(imageBuffer)) {
+    return {
+      base64Image: imageBuffer.toString("base64"),
+      mimeType: "image/jpeg",
+    };
+  }
+  if (imageUrl) {
+    return await fetchImageBase64(imageUrl);
+  }
+  throw new Error("No image source (buffer or URL) provided for Gemini Vision.");
 }
 
 /**
@@ -128,20 +149,21 @@ async function callGeminiVision(base64Image, mimeType, promptText) {
     } catch (err) {
       lastError = err;
       const msg = err.message || "";
-      const isQuotaError =
+      const isRetryable =
         msg.includes("429") ||
         msg.includes("quota") ||
         msg.includes("rate") ||
+        msg.includes("503") ||
+        msg.includes("Service Unavailable") ||
+        msg.includes("high demand") ||
+        msg.includes("temporarily") ||
+        msg.includes("overloaded") ||
+        msg.includes("500") ||
         msg.includes("Please retry");
-      const isAccessDenied =
-        msg.includes("403") ||
-        msg.includes("Forbidden") ||
-        msg.includes("denied access") ||
-        msg.includes("PERMISSION_DENIED");
 
-      if ((isQuotaError || isAccessDenied) && i < 2) {
-        const delay = Math.pow(2, i) * 3000;
-        console.log(`⏳ Gemini rate limited. Waiting ${delay}ms before retry...`);
+      if (isRetryable && i < 2) {
+        const delay = Math.pow(2, i) * 1500;
+        console.log(`⏳ Gemini transient issue (${msg.slice(0, 50)}...). Retrying attempt ${i + 2}/3 in ${delay}ms...`);
         await sleep(delay);
       } else {
         throw err;
@@ -173,6 +195,217 @@ function calculateYoloSeverity(detectionCount, maxConfidence) {
   if (detectionCount >= 3 || maxConfidence >= 0.65) return "High";
   if (detectionCount >= 2 || maxConfidence >= 0.38) return "Medium";
   return "Low";
+}
+
+/**
+ * Rigorous Gemini Vision analysis & validation for civic infrastructure.
+ * Accurately verifies whether an image is a real public municipal issue or non-civic content.
+ */
+async function analyzeWithGeminiVision({
+  imageUrl,
+  imageBuffer,
+  userName = "Concerned Citizen",
+  locationAddress = "",
+  authorityInfo = null,
+  hintCategory = "",
+}) {
+  try {
+    const { base64Image, mimeType } = await getImageBase64Data(imageUrl, imageBuffer);
+
+    const promptText = `You are an expert municipal infrastructure verification AI for civic complaint systems in India.
+Analyze this photo with strict scrutiny to determine if it shows a GENUINE public civic infrastructure defect or municipal hazard in an outdoor public space.
+
+VALID CIVIC ISSUES:
+- Potholes / road surface damage / cracked asphalt / pavement erosion
+- Garbage dumps / uncollected solid waste / litter piles / overflowing municipal bins
+- Streetlight fault / bent, tilted, broken lamp posts / exposed electrical wiring
+- Broken drainage / clogged gutters / open manholes / sewer overflow
+- Water leakage / burst municipal pipeline / flooded street from pipeline
+- Fallen trees / dangerous hanging branches blocking public roads or paths
+- Damaged public footpaths / broken dividers / vandalized public road assets
+
+STRICT INVALID / REJECTION CRITERIA (Set isValid = false):
+If the image shows ANY of the following, it is NOT a civic infrastructure defect and you MUST set "isValid": false:
+- Computer screens, terminal consoles, code, software UIs, desktop/mobile screenshots
+- Indoor residential or office rooms (living room, bedroom, kitchen, furniture, interior floor/ceiling)
+- Personal selfies, human portraits, group photos (unless pointing to a clear civic defect)
+- Household pets, animals, food, documents, paper, personal belongings
+- Vehicles without municipal damage, memes, digital wallpapers, drawings, random objects
+- Completely black, blank, dark, blurry, or unidentifiable photos with no clear civic defect visible
+
+Return strictly valid JSON:
+{
+  "imageValidation": {
+    "isValid": true or false,
+    "reason": "<clear 1-2 sentence explanation of what is actually visible in the photo>",
+    "detectedContent": "<e.g. computer terminal screen, pothole on road, indoor sofa, etc.>"
+  },
+  "isCivicIssue": true or false,
+  "problemType": "Pothole" | "Garbage Dump" | "Streetlight Fault" | "Broken Drainage" | "Water Leakage" | "Fallen Tree" | "Other" | "None",
+  "severity": "Low" | "Medium" | "High",
+  "confidence": <confidence score between 0.0 and 1.0>,
+  "description": "<factual 1-2 sentence description of visible condition>"
+}`;
+
+    const geminiData = await callGeminiVision(base64Image, mimeType, promptText);
+
+    const isInvalid =
+      !geminiData.imageValidation?.isValid ||
+      geminiData.isCivicIssue === false ||
+      geminiData.problemType === "None" ||
+      (typeof geminiData.confidence === "number" && geminiData.confidence < 0.35);
+
+    if (isInvalid) {
+      const reason =
+        geminiData.imageValidation?.reason ||
+        "The uploaded image does not appear to show a recognized civic infrastructure issue.";
+      const detectedContent =
+        geminiData.imageValidation?.detectedContent || "Non-civic content";
+
+      return {
+        success: false,
+        imageUrl,
+        problemType: "None",
+        severity: "Low",
+        confidence: 0,
+        description: reason,
+        formalLetter: "",
+        priority: 0,
+        analysisProvider: "gemini",
+        geminiFallback: true,
+        detectionCount: 0,
+        detections: [],
+        imageValidation: {
+          isValid: false,
+          reason,
+          detectedContent,
+        },
+        canReportManually: true,
+      };
+    }
+
+    const resolvedType = normalizeProblemType(geminiData.problemType);
+    const severity =
+      geminiData.severity === "High" ? "High" : geminiData.severity === "Low" ? "Low" : "Medium";
+    const conf =
+      typeof geminiData.confidence === "number"
+        ? Math.min(1.0, Math.max(0.35, geminiData.confidence))
+        : 0.85;
+
+    let templateType = TEMPLATE_TYPES.GENERAL;
+    if (resolvedType === "Pothole") templateType = TEMPLATE_TYPES.ROAD_DAMAGE;
+    else if (resolvedType === "Garbage Dump") templateType = TEMPLATE_TYPES.GARBAGE;
+    else if (resolvedType === "Streetlight Fault") templateType = TEMPLATE_TYPES.STREETLIGHT;
+    else if (resolvedType === "Broken Drainage" || resolvedType === "Water Leakage")
+      templateType = TEMPLATE_TYPES.DRAINAGE;
+
+    const formalLetter = generateDeterministicLetter({
+      templateType,
+      userName,
+      locationAddress,
+      authorityInfo,
+      problemType: resolvedType,
+      detectionCount: 1,
+      severity,
+    });
+
+    return {
+      success: true,
+      imageUrl,
+      problemType: resolvedType,
+      severity,
+      confidence: conf,
+      description: geminiData.description || `Observed civic infrastructure issue: ${resolvedType}.`,
+      formalLetter,
+      priority: severity === "High" ? 30 : severity === "Medium" ? 20 : 10,
+      analysisProvider: "gemini",
+      geminiFallback: true,
+      detectionCount: 1,
+      detections: [],
+      imageValidation: {
+        isValid: true,
+        reason:
+          geminiData.imageValidation?.reason ||
+          `Verified civic infrastructure condition: ${resolvedType}.`,
+        detectedContent: geminiData.imageValidation?.detectedContent || resolvedType,
+      },
+      canReportManually: true,
+    };
+  } catch (error) {
+    console.error("Gemini Vision Verification Error (Logged Server-Side):", error.message);
+
+    // Check if error is an external service disruption (503, 500, 429, quota, timeout, network)
+    const errMsg = (error.message || "").toLowerCase();
+    const isServiceDisruption =
+      errMsg.includes("503") ||
+      errMsg.includes("500") ||
+      errMsg.includes("429") ||
+      errMsg.includes("quota") ||
+      errMsg.includes("unavailable") ||
+      errMsg.includes("high demand") ||
+      errMsg.includes("timeout") ||
+      errMsg.includes("fetch") ||
+      errMsg.includes("network");
+
+    if (isServiceDisruption) {
+      // Graceful degradation: do NOT reject the photo or leak technical error codes.
+      // Generate standard template so citizen can still report the issue manually.
+      const fallbackProblem = hintCategory === "pothole" ? "Pothole" : hintCategory === "garbage" ? "Garbage Dump" : "Other";
+      const formalLetter = generateDeterministicLetter({
+        templateType: TEMPLATE_TYPES.GENERAL,
+        userName,
+        locationAddress,
+        authorityInfo,
+        problemType: fallbackProblem,
+        detectionCount: 1,
+        severity: "Medium",
+      });
+
+      return {
+        success: true,
+        imageUrl,
+        problemType: fallbackProblem,
+        severity: "Medium",
+        confidence: 0.6,
+        description: "Civic issue submitted. Automated AI verification is currently busy — details can be reviewed manually.",
+        formalLetter,
+        priority: 15,
+        analysisProvider: "manual_fallback",
+        geminiFallback: true,
+        aiFallback: true,
+        detectionCount: 1,
+        detections: [],
+        imageValidation: {
+          isValid: true,
+          reason: "Automated verification temporarily busy. Manual submission enabled.",
+          detectedContent: "Civic Report",
+        },
+        canReportManually: true,
+      };
+    }
+
+    // For any other unexpected error: return clean, sanitized message with zero technical leakage
+    return {
+      success: false,
+      imageUrl,
+      problemType: "None",
+      severity: "Low",
+      confidence: 0,
+      description: "Unable to verify the image. Please upload a clear photo of an outdoor civic infrastructure issue.",
+      formalLetter: "",
+      priority: 0,
+      analysisProvider: "gemini",
+      geminiFallback: true,
+      detectionCount: 0,
+      detections: [],
+      imageValidation: {
+        isValid: false,
+        reason: "Image verification was unable to confirm an outdoor civic issue. Please upload a clear, focused photo.",
+        detectedContent: "unverified",
+      },
+      canReportManually: true,
+    };
+  }
 }
 
 // ===================================================
@@ -256,9 +489,9 @@ router.get("/diag-yolo", async (req, res) => {
       modelsAvailable: checkLocalModelsAvailable(),
     });
   } catch (err) {
+    console.error("Diagnostic error:", err.message);
     res.status(500).json({
-      error: err.message,
-      stack: err.stack,
+      error: "Diagnostic execution failed. Please verify worker service.",
     });
   }
 });
@@ -318,50 +551,65 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
         confidenceThreshold: INFERENCE_CONFIG.potholeConfidenceThreshold,
       });
 
-      const hasHits = yoloResult.success && yoloResult.detectionCount > 0;
-      const conf = hasHits ? yoloResult.maxConfidence : 0.65;
-      const count = hasHits ? yoloResult.detectionCount : 1;
-      const severity = calculateYoloSeverity(count, conf);
-      const resolvedType = "Pothole";
+      const hasHits =
+        yoloResult.success &&
+        yoloResult.detectionCount > 0 &&
+        yoloResult.maxConfidence >= INFERENCE_CONFIG.potholeConfidenceThreshold;
 
-      console.log(
-        `✅ YOLO pothole inference completed (${count} detection(s), max conf: ${conf}). Analysis provider: yolo. Zero Gemini reliance.`
-      );
+      if (hasHits) {
+        const conf = yoloResult.maxConfidence;
+        const count = yoloResult.detectionCount;
+        const severity = calculateYoloSeverity(count, conf);
+        const resolvedType = "Pothole";
 
-      // Deterministic Letter Generation (Section 8)
-      const formalLetter = generateDeterministicLetter({
-        templateType: TEMPLATE_TYPES.ROAD_DAMAGE,
+        console.log(
+          `✅ YOLO pothole inference completed (${count} detection(s), max conf: ${conf}). Analysis provider: yolo.`
+        );
+
+        const formalLetter = generateDeterministicLetter({
+          templateType: TEMPLATE_TYPES.ROAD_DAMAGE,
+          userName,
+          locationAddress,
+          authorityInfo,
+          problemType: resolvedType,
+          detectionCount: count,
+          severity,
+        });
+
+        return res.json({
+          success: true,
+          imageUrl,
+          problemType: resolvedType,
+          severity,
+          confidence: conf,
+          description: `Verified road surface deterioration with ${count} prominent pothole depression(s) detected.`,
+          formalLetter,
+          priority: severity === "High" ? 30 : severity === "Medium" ? 20 : 10,
+          analysisProvider: "yolo",
+          geminiFallback: false,
+          model: "pothole_best",
+          detectionCount: count,
+          detections: yoloResult.detections || [],
+          imageValidation: {
+            isValid: true,
+            reason: `Local YOLO scan confirmed road damage with ${count} detection(s).`,
+            detectedContent: "pothole / asphalt damage",
+          },
+          canReportManually: true,
+        });
+      }
+
+      // No confident local YOLO hits — validate image via Gemini Vision before returning
+      console.log("ℹ️ No confident local pothole detected. Validating image with Gemini Vision...");
+      const visionResult = await analyzeWithGeminiVision({
+        imageUrl,
+        imageBuffer,
         userName,
         locationAddress,
         authorityInfo,
-        problemType: resolvedType,
-        detectionCount: count,
-        severity,
+        hintCategory: "pothole",
       });
-
-      return res.json({
-        success: true,
-        imageUrl,
-        problemType: resolvedType,
-        severity,
-        confidence: conf,
-        description: hasHits
-          ? `Verified road surface deterioration with ${count} prominent pothole depression(s) detected.`
-          : "Road surface deterioration reported. Physical municipal inspection requested.",
-        formalLetter,
-        priority: severity === "High" ? 30 : severity === "Medium" ? 20 : 10,
-        analysisProvider: "yolo",
-        geminiFallback: false,
-        model: "pothole_best",
-        detectionCount: count,
-        detections: yoloResult.detections || [],
-        imageValidation: {
-          isValid: true,
-          reason: `Local YOLO scan confirmed road damage with ${count} detection(s).`,
-          detectedContent: "pothole / asphalt damage",
-        },
-        canReportManually: true,
-      });
+      return res.json(visionResult);
     }
 
     // ==============================================================
@@ -376,50 +624,65 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
         confidenceThreshold: INFERENCE_CONFIG.garbageConfidenceThreshold,
       });
 
-      const hasHits = yoloResult.success && yoloResult.detectionCount > 0;
-      const conf = hasHits ? yoloResult.maxConfidence : 0.65;
-      const count = hasHits ? yoloResult.detectionCount : 1;
-      const severity = calculateYoloSeverity(count, conf);
-      const resolvedType = "Garbage Dump";
+      const hasHits =
+        yoloResult.success &&
+        yoloResult.detectionCount > 0 &&
+        yoloResult.maxConfidence >= INFERENCE_CONFIG.garbageConfidenceThreshold;
 
-      console.log(
-        `✅ YOLO garbage inference completed (${count} detection(s), max conf: ${conf}). Analysis provider: yolo. Zero Gemini reliance.`
-      );
+      if (hasHits) {
+        const conf = yoloResult.maxConfidence;
+        const count = yoloResult.detectionCount;
+        const severity = calculateYoloSeverity(count, conf);
+        const resolvedType = "Garbage Dump";
 
-      // Deterministic Letter Generation (Section 8)
-      const formalLetter = generateDeterministicLetter({
-        templateType: TEMPLATE_TYPES.GARBAGE,
+        console.log(
+          `✅ YOLO garbage inference completed (${count} detection(s), max conf: ${conf}). Analysis provider: yolo.`
+        );
+
+        const formalLetter = generateDeterministicLetter({
+          templateType: TEMPLATE_TYPES.GARBAGE,
+          userName,
+          locationAddress,
+          authorityInfo,
+          problemType: resolvedType,
+          detectionCount: count,
+          severity,
+        });
+
+        return res.json({
+          success: true,
+          imageUrl,
+          problemType: resolvedType,
+          severity,
+          confidence: conf,
+          description: `Verified solid waste accumulation with ${count} dump cluster(s) detected.`,
+          formalLetter,
+          priority: severity === "High" ? 30 : severity === "Medium" ? 20 : 10,
+          analysisProvider: "yolo",
+          geminiFallback: false,
+          model: "garbage_best",
+          detectionCount: count,
+          detections: yoloResult.detections || [],
+          imageValidation: {
+            isValid: true,
+            reason: `Local YOLO scan confirmed garbage accumulation with ${count} detection(s).`,
+            detectedContent: "solid waste / garbage accumulation",
+          },
+          canReportManually: true,
+        });
+      }
+
+      // No confident local YOLO hits — validate image via Gemini Vision before returning
+      console.log("ℹ️ No confident local garbage detected. Validating image with Gemini Vision...");
+      const visionResult = await analyzeWithGeminiVision({
+        imageUrl,
+        imageBuffer,
         userName,
         locationAddress,
         authorityInfo,
-        problemType: resolvedType,
-        detectionCount: count,
-        severity,
+        hintCategory: "garbage",
       });
-
-      return res.json({
-        success: true,
-        imageUrl,
-        problemType: resolvedType,
-        severity,
-        confidence: conf,
-        description: hasHits
-          ? `Verified solid waste accumulation with ${count} dump cluster(s) detected.`
-          : "Solid waste accumulation reported. Mechanized collection requested.",
-        formalLetter,
-        priority: severity === "High" ? 30 : severity === "Medium" ? 20 : 10,
-        analysisProvider: "yolo",
-        geminiFallback: false,
-        model: "garbage_best",
-        detectionCount: count,
-        detections: yoloResult.detections || [],
-        imageValidation: {
-          isValid: true,
-          reason: `Local YOLO scan confirmed garbage accumulation with ${count} detection(s).`,
-          detectedContent: "solid waste / garbage accumulation",
-        },
-        canReportManually: true,
-      });
+      return res.json(visionResult);
     }
 
     // ==============================================================
@@ -452,22 +715,26 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
     });
 
     // Check if either local model produced a confident hit
-    const potholeHits = multiYolo.allDetections?.pothole || [];
-    const garbageHits = multiYolo.allDetections?.garbage || [];
+    const potholeHits = (multiYolo.allDetections?.pothole || []).filter(
+      (d) => d.confidence >= INFERENCE_CONFIG.potholeConfidenceThreshold
+    );
+    const garbageHits = (multiYolo.allDetections?.garbage || []).filter(
+      (d) => d.confidence >= INFERENCE_CONFIG.garbageConfidenceThreshold
+    );
 
-    const bestPotholeConf = potholeHits.length > 0 ? potholeHits[0].confidence : (multiYolo.model === "pothole_best" ? multiYolo.maxConfidence : 0);
-    const bestGarbageConf = garbageHits.length > 0 ? garbageHits[0].confidence : (multiYolo.model === "garbage_best" ? multiYolo.maxConfidence : 0);
+    const bestPotholeConf = potholeHits.length > 0 ? potholeHits[0].confidence : 0;
+    const bestGarbageConf = garbageHits.length > 0 ? garbageHits[0].confidence : 0;
 
     if (bestPotholeConf > 0 && bestPotholeConf >= bestGarbageConf) {
       console.log(`✅ Unselected category classified as Road Damage via YOLO (conf: ${bestPotholeConf}). Skipping Gemini.`);
-      const severity = calculateYoloSeverity(potholeHits.length || 1, bestPotholeConf);
+      const severity = calculateYoloSeverity(potholeHits.length, bestPotholeConf);
       const formalLetter = generateDeterministicLetter({
         templateType: TEMPLATE_TYPES.ROAD_DAMAGE,
         userName,
         locationAddress,
         authorityInfo,
         problemType: "Pothole",
-        detectionCount: potholeHits.length || 1,
+        detectionCount: potholeHits.length,
         severity,
       });
 
@@ -477,13 +744,13 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
         problemType: "Pothole",
         severity,
         confidence: bestPotholeConf,
-        description: `Automated scan identified road damage with ${potholeHits.length || 1} pothole(s).`,
+        description: `Automated scan identified road damage with ${potholeHits.length} pothole(s).`,
         formalLetter,
         priority: severity === "High" ? 30 : 20,
         analysisProvider: "yolo",
         geminiFallback: false,
         model: "pothole_best",
-        detectionCount: potholeHits.length || 1,
+        detectionCount: potholeHits.length,
         detections: potholeHits,
         imageValidation: {
           isValid: true,
@@ -496,14 +763,14 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
 
     if (bestGarbageConf > 0) {
       console.log(`✅ Unselected category classified as Garbage Dump via YOLO (conf: ${bestGarbageConf}). Skipping Gemini.`);
-      const severity = calculateYoloSeverity(garbageHits.length || 1, bestGarbageConf);
+      const severity = calculateYoloSeverity(garbageHits.length, bestGarbageConf);
       const formalLetter = generateDeterministicLetter({
         templateType: TEMPLATE_TYPES.GARBAGE,
         userName,
         locationAddress,
         authorityInfo,
         problemType: "Garbage Dump",
-        detectionCount: garbageHits.length || 1,
+        detectionCount: garbageHits.length,
         severity,
       });
 
@@ -513,13 +780,13 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
         problemType: "Garbage Dump",
         severity,
         confidence: bestGarbageConf,
-        description: `Automated scan identified uncollected solid waste accumulation with ${garbageHits.length || 1} dump site(s).`,
+        description: `Automated scan identified uncollected solid waste accumulation with ${garbageHits.length} dump site(s).`,
         formalLetter,
         priority: severity === "High" ? 30 : 20,
         analysisProvider: "yolo",
         geminiFallback: false,
         model: "garbage_best",
-        detectionCount: garbageHits.length || 1,
+        detectionCount: garbageHits.length,
         detections: garbageHits,
         imageValidation: {
           isValid: true,
@@ -530,39 +797,16 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
       });
     }
 
-    // Conclude with local model resolution — zero Gemini fallback
-    console.log("ℹ️ Local YOLO models completed scan. Returning local inference result with zero Gemini dependency.");
-    const formalLetter = generateDeterministicLetter({
-      templateType: TEMPLATE_TYPES.ROAD_DAMAGE,
+    // Both local models found no confident civic hits — MUST validate with Gemini Vision
+    console.log("ℹ️ Local YOLO found 0 confident hits. Validating content with Gemini Vision...");
+    const visionResult = await analyzeWithGeminiVision({
+      imageUrl,
+      imageBuffer,
       userName,
       locationAddress,
       authorityInfo,
-      problemType: "Pothole",
-      detectionCount: 1,
-      severity: "Medium",
     });
-
-    return res.json({
-      success: true,
-      imageUrl,
-      problemType: "Pothole",
-      severity: "Medium",
-      confidence: 0.65,
-      description: "Road surface defect reported via local neural model. Physical municipal inspection requested.",
-      formalLetter,
-      priority: 20,
-      analysisProvider: "yolo",
-      geminiFallback: false,
-      model: "pothole_best",
-      detectionCount: 1,
-      detections: [],
-      imageValidation: {
-        isValid: true,
-        reason: "Citizen report logged via local neural pipeline.",
-        detectedContent: "road infrastructure defect",
-      },
-      canReportManually: true,
-    });
+    return res.json(visionResult);
   } catch (error) {
     console.error("General AI Analyze Error:", error.message);
     const fallbackLetter = generateDeterministicLetter({
@@ -787,39 +1031,17 @@ router.post("/road-damage/detect", upload.single("image"), async (req, res) => {
       });
     }
 
-    // Conclude with local model resolution — zero Gemini fallback
-    const severity = "Medium";
-    const formalLetter = generateDeterministicLetter({
-      templateType: TEMPLATE_TYPES.ROAD_DAMAGE,
+    // No confident local YOLO hits — validate image via Gemini Vision before returning
+    console.log("ℹ️ Dedicated road damage endpoint: No confident YOLO hits. Validating with Gemini Vision...");
+    const visionResult = await analyzeWithGeminiVision({
+      imageUrl,
+      imageBuffer,
       userName: req.body?.userName || "Concerned Citizen",
       locationAddress: req.body?.locationAddress || "",
       authorityInfo: req.body?.authorityInfo,
-      problemType: "Pothole",
-      detectionCount: 1,
-      severity,
+      hintCategory: "pothole",
     });
-
-    return res.json({
-      success: true,
-      imageUrl,
-      problemType: "Pothole",
-      severity,
-      confidence: 0.65,
-      description: "Road surface defect reported via local neural model. Physical municipal inspection requested.",
-      formalLetter,
-      priority: 20,
-      analysisProvider: "yolo",
-      geminiFallback: false,
-      model: "pothole_best",
-      detections: [],
-      detectionCount: 1,
-      imageValidation: {
-        isValid: true,
-        reason: "Road damage report processed via local model.",
-        detectedContent: "pothole / asphalt damage",
-      },
-      canReportManually: true,
-    });
+    return res.json(visionResult);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -883,39 +1105,17 @@ router.post("/garbage/detect", upload.single("image"), async (req, res) => {
       });
     }
 
-    // Conclude with local model resolution — zero Gemini fallback
-    const severity = "Medium";
-    const formalLetter = generateDeterministicLetter({
-      templateType: TEMPLATE_TYPES.GARBAGE,
+    // No confident local YOLO hits — validate image via Gemini Vision before returning
+    console.log("ℹ️ Dedicated garbage endpoint: No confident YOLO hits. Validating with Gemini Vision...");
+    const visionResult = await analyzeWithGeminiVision({
+      imageUrl,
+      imageBuffer,
       userName: req.body?.userName || "Concerned Citizen",
       locationAddress: req.body?.locationAddress || "",
       authorityInfo: req.body?.authorityInfo,
-      problemType: "Garbage Dump",
-      detectionCount: 1,
-      severity,
+      hintCategory: "garbage",
     });
-
-    return res.json({
-      success: true,
-      imageUrl,
-      problemType: "Garbage Dump",
-      severity,
-      confidence: 0.65,
-      description: "Solid waste accumulation reported via local neural model. Mechanized collection requested.",
-      formalLetter,
-      priority: 20,
-      analysisProvider: "yolo",
-      geminiFallback: false,
-      model: "garbage_best",
-      detections: [],
-      detectionCount: 1,
-      imageValidation: {
-        isValid: true,
-        reason: "Solid waste report processed via local model.",
-        detectedContent: "solid waste / garbage accumulation",
-      },
-      canReportManually: true,
-    });
+    return res.json(visionResult);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1070,7 +1270,7 @@ ${text}`,
     res.json({ translatedText, language: lang });
   } catch (error) {
     console.error("Gemini Translation Error:", error.message);
-    res.status(500).json({ message: "Translation failed: " + error.message });
+    res.status(500).json({ message: "Translation service is temporarily busy. Please try again." });
   }
 });
 

@@ -1,21 +1,19 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, Bot, User, Sparkles, Loader2, Trash2, ChevronDown, Mic, MicOff, Volume2 } from 'lucide-react';
+import { X, Send, Bot, User, Sparkles, Loader2, Trash2, Mic, MicOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { CIVIC_EASE, TIMINGS, modalDialogMotion } from '../utils/motion';
 
 const AIChatbot = () => {
   const { isAdmin } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark'; // Keeping for compatibility if needed, but styling will be forced light/emerald
   const [messages, setMessages] = useState([
-    { 
-      id: 1, 
-      type: 'bot', 
-      text: 'Hi! I\'m your Civic Reporter AI assistant. I can help you with:\n\n• Reporting issues\n• Tracking complaints\n• Understanding the process\n• Finding nearby authorities\n\nWhat can I help you with today?',
-      timestamp: new Date()
-    }
+    {
+      id: 1,
+      type: 'bot',
+      text: "Hi! I'm your Civic Reporter AI assistant. I can help you with:\n\n• Reporting civic issues\n• Tracking existing complaints\n• Understanding authority routing\n• Multi-language letter translation\n\nWhat can I help you with today?",
+      timestamp: new Date(),
+    },
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -38,14 +36,13 @@ const AIChatbot = () => {
     }
   }, [isOpen]);
 
-  // Initialize Speech Recognition
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.lang = 'en-IN'; // Support Indian English
+      recognition.lang = 'en-IN';
 
       recognition.onresult = (event) => {
         let transcript = '';
@@ -53,22 +50,13 @@ const AIChatbot = () => {
           transcript += event.results[i][0].transcript;
         }
         setInput(transcript);
-        
-        // If final result, auto-send
         if (event.results[event.results.length - 1].isFinal) {
           setIsListening(false);
         }
       };
 
-      recognition.onerror = (event) => {
-        console.error('Speech recognition error:', event.error);
-        setIsListening(false);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
+      recognition.onerror = () => setIsListening(false);
+      recognition.onend = () => setIsListening(false);
       recognitionRef.current = recognition;
     }
 
@@ -81,7 +69,6 @@ const AIChatbot = () => {
 
   const toggleVoice = () => {
     if (!recognitionRef.current) {
-      // Fallback alert if speech recognition not supported
       alert('Voice recognition is not supported in this browser. Please use Chrome or Edge.');
       return;
     }
@@ -96,62 +83,64 @@ const AIChatbot = () => {
     }
   };
 
-  const handleSend = async () => {
-    if (!input.trim()) return;
+  const handleSend = () => {
+    if (!input.trim() || isTyping) return;
 
     const userMessage = {
       id: Date.now(),
       type: 'user',
-      text: input,
-      timestamp: new Date()
+      text: input.trim(),
+      timestamp: new Date(),
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     const query = input.toLowerCase();
     setInput('');
     setIsTyping(true);
 
-    // Smart response generation based on keywords
     setTimeout(() => {
       let responseText = '';
-
       if (query.includes('report') || query.includes('submit') || query.includes('complaint')) {
-        responseText = "📝 To report an issue:\n\n1. Go to the **Submit** page\n2. Upload a photo of the problem\n3. Our AI will automatically detect the issue type\n4. Verify the details and submit\n\nYour complaint will be sent to the appropriate authority!";
+        responseText =
+          "To report an issue:\n\n1. Open the Report Issue page\n2. Upload or capture a clear photo\n3. AI verifies & classifies the defect with authority routing\n4. Review the formal petition and submit.";
       } else if (query.includes('track') || query.includes('status') || query.includes('my complaint')) {
-        responseText = "📊 To track your complaints:\n\n1. Visit **My Complaints** from the menu\n2. You'll see all your submitted complaints with their current status\n3. Each complaint has a unique ID you can use to search\n\nStatus updates: Pending → In Progress → Resolved";
+        responseText =
+          "To track your complaints:\n\n1. Visit My Complaints from the menu\n2. Search by Complaint ID or issue type\n3. Open any card to inspect the timeline (Pending → In Progress → Resolved).";
       } else if (query.includes('pdf') || query.includes('download') || query.includes('letter')) {
-        responseText = "📄 You can download a formal complaint letter in PDF format after submitting your complaint. The letter is auto-generated by AI and addressed to the correct local authority.";
+        responseText =
+          "You can download a signed PDF version of the auto-generated formal grievance petition right from the review screen or any complaint's Details page.";
       } else if (query.includes('location') || query.includes('gps') || query.includes('where')) {
-        responseText = "📍 The app automatically detects your location using GPS and identifies the correct authority (Gram Panchayat, Municipal Council, or Corporation). You can also drag the map pin to adjust the exact location.";
+        responseText =
+          'Civic Reporter automatically extracts EXIF GPS coordinates from photos (or falls back to browser GPS) and lets you refine the exact pin on the map.';
       } else if (query.includes('admin') || query.includes('authority')) {
-        responseText = "🏛️ The system auto-detects the right authority based on your location:\n\n• 🏘️ Village → Gram Panchayat (Sarpanch)\n• 🏛️ Town → Municipal Council (Chief Officer)\n• 🏙️ City → Municipal Corporation (Commissioner)";
+        responseText =
+          'Jurisdictions are detected automatically from GPS:\n\n• Village → Gram Panchayat (Sarpanch)\n• Town → Municipal Council (Chief Officer)\n• City → Municipal Corporation (Commissioner)';
       } else if (query.includes('urgent') || query.includes('emergency') || query.includes('high priority')) {
-        responseText = "🚨 For urgent issues:\n\n1. Set severity to **High** when submitting\n2. High severity complaints are prioritized by the admin\n3. Consider also contacting local emergency services (100/112) for immediate danger";
+        responseText =
+          'For urgent issues, verify Severity is set to High before submitting. For life-threatening emergencies, please contact local emergency services (100 / 112).';
       } else if (query.includes('spam') || query.includes('fake') || query.includes('reputation')) {
-        responseText = "🛡️ We have a multi-layer anti-spam system:\n\n• AI validates your image (rejects selfies, food, etc.)\n• Rate limit: Max 5 complaints/day\n• Reputation system: Valid complaints earn points, fake ones lose points\n• Admin moderation for flagged complaints";
-      } else if (query.includes('translate') || query.includes('language') || query.includes('hindi')) {
-        responseText = "🌐 We support 13 Indian languages! After the AI generates your complaint letter in English, you can translate it to Hindi, Marathi, Tamil, Telugu, and more using the language selector.";
+        responseText =
+          'Multi-layer anti-spam protection checks photo validity via AI, limits daily submissions to 5/day, verifies GPS proximity, and awards citizen reputation points for valid reports.';
+      } else if (query.includes('translate') || query.includes('language') || query.includes('hindi') || query.includes('marathi')) {
+        responseText =
+          'Civic Reporter supports 13 Indian languages for both interface labels and formal petition translation—including Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, and Urdu.';
       } else if (query.includes('hello') || query.includes('hi') || query.includes('hey')) {
-        responseText = "👋 Hello! I'm your Civic Reporter AI assistant. How can I help you today? You can ask me about reporting issues, tracking complaints, or understanding how the system works!";
-      } else if (query.includes('thank') || query.includes('thanks')) {
-        responseText = "😊 You're welcome! Happy to help. If you have any other questions, feel free to ask anytime!";
+        responseText =
+          "Hello! I'm your Civic Reporter AI assistant. Ask me about reporting issues, tracking status, authority routing, or multi-language letters.";
       } else {
-        responseText = "I can help you with:\n\n• 📝 **Reporting issues** — how to submit complaints\n• 📊 **Tracking status** — check your complaint progress\n• 📍 **Location** — how GPS detection works\n• 🏛️ **Authorities** — who handles your complaint\n• 🛡️ **Anti-spam** — our verification system\n• 🌐 **Translation** — available languages\n\nTry asking about any of these topics!";
+        responseText =
+          "I can help you with:\n\n• Reporting issues with photo + EXIF GPS\n• Tracking complaint status & audit logs\n• Authority detection & PDF downloads\n• Anti-spam & duplicate detection\n• 13-language petition translation";
       }
-      
-      const botResponse = {
-        id: Date.now() + 1,
-        type: 'bot',
-        text: responseText,
-        timestamp: new Date()
-      };
-      
-      setMessages(prev => [...prev, botResponse]);
+
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now() + 1, type: 'bot', text: responseText, timestamp: new Date() },
+      ]);
       setIsTyping(false);
-    }, 800 + Math.random() * 700);
+    }, 450);
   };
 
-  const handleKeyPress = (e) => {
+  const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -159,265 +148,212 @@ const AIChatbot = () => {
   };
 
   const clearChat = () => {
-    setMessages([{
-      id: Date.now(),
-      type: 'bot',
-      text: 'Chat cleared! How can I help you today?',
-      timestamp: new Date()
-    }]);
+    setMessages([
+      {
+        id: Date.now(),
+        type: 'bot',
+        text: 'Conversation cleared. How can I help you today?',
+        timestamp: new Date(),
+      },
+    ]);
   };
 
   if (isAdmin) return null;
 
   return (
     <>
-      {/* Floating Toggle Button — RIGHT CORNER */}
+      {/* Floating Toggle Button */}
       <AnimatePresence>
         {!isOpen && (
           <motion.button
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+            type="button"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ duration: TIMINGS.entrance, ease: CIVIC_EASE }}
             onClick={() => setIsOpen(true)}
-            className="fixed bottom-8 right-8 z-40 group"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ y: -2, transition: { duration: TIMINGS.button, ease: CIVIC_EASE } }}
+            whileTap={{ scale: 0.96 }}
+            aria-label="Open Civic AI assistant"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white border-2 border-emerald-700 hover:border-emerald-800 shadow-lg flex items-center justify-center cursor-pointer transition-colors"
           >
-            {/* Button with AI Avatar */}
-            <div className="relative w-16 h-16 bg-white rounded-full shadow-lg flex items-center justify-center overflow-hidden border-2 border-emerald-500 hover:border-emerald-600 transition-colors">
-              <Bot className="w-8 h-8 text-emerald-600" />
-            </div>
-            
-            {/* Pulse ring */}
-            <motion.div
-              className="absolute inset-0 rounded-full border-2 border-emerald-400/50"
-              animate={{ scale: [1, 1.2, 1.4], opacity: [0.5, 0.2, 0] }}
-              transition={{ duration: 2, repeat: Infinity }}
-            />
+            <Bot className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-700" />
           </motion.button>
         )}
       </AnimatePresence>
 
-      {/* Chat Window — RIGHT CORNER */}
+      {/* Responsive Chat Drawer Window */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            className="fixed bottom-8 right-8 w-[380px] h-[550px] z-50"
+            variants={modalDialogMotion}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-[calc(100vw-2rem)] sm:w-[376px] h-[min(520px,calc(100vh-5.5rem))] z-50"
           >
-            <div className="relative w-full h-full rounded-2xl border shadow-2xl overflow-hidden flex flex-col bg-white border-gray-200">
+            <div className="w-full h-full rounded-2xl border border-gray-200 shadow-2xl overflow-hidden flex flex-col bg-white">
               {/* Header */}
-              <div className="relative flex items-center justify-between px-5 py-4 bg-emerald-50 border-b border-gray-200">
+              <div className="flex items-center justify-between px-4 py-3.5 bg-emerald-50 border-b border-gray-200">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-emerald-100 overflow-hidden">
-                    <Bot className="w-6 h-6 text-emerald-600" />
+                  <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-xs border border-emerald-100">
+                    <Bot className="w-5 h-5 text-emerald-700" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-gray-900">Civic AI</h3>
-                    <div className="flex items-center gap-1.5">
-                      <motion.div
-                        className="w-2 h-2 bg-emerald-500 rounded-full"
-                        animate={{ scale: [1, 1.2, 1] }}
-                        transition={{ duration: 2, repeat: Infinity }}
-                      />
-                      <span className="text-xs text-gray-500 font-medium">Online • Voice Enabled</span>
+                    <h3 className="font-heading font-bold text-sm text-gray-900 leading-tight">Civic AI</h3>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="w-2 h-2 bg-emerald-600 rounded-full" />
+                      <span className="text-[11px] text-gray-600 font-medium">Online · Voice Enabled</span>
                     </div>
                   </div>
                 </div>
-                
+
                 <div className="flex items-center gap-1">
-                  <motion.button
+                  <button
+                    type="button"
                     onClick={clearChat}
-                    className="p-2 rounded-lg transition-colors hover:bg-gray-200 text-gray-500 hover:text-gray-900"
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    className="p-2 rounded-lg transition-colors duration-150 hover:bg-emerald-100/60 text-gray-500 hover:text-gray-900 cursor-pointer"
                     title="Clear chat"
+                    aria-label="Clear chat history"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </motion.button>
-                  <motion.button
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setIsOpen(false)}
-                    className="p-2 rounded-lg transition-colors hover:bg-gray-200 text-gray-500 hover:text-gray-900"
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    className="p-2 rounded-lg transition-colors duration-150 hover:bg-emerald-100/60 text-gray-500 hover:text-gray-900 cursor-pointer"
+                    aria-label="Close chat"
                   >
-                    <X className="w-5 h-5" />
-                  </motion.button>
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3.5 custom-scrollbar bg-[#FAFBF9]">
                 {messages.map((msg) => (
                   <motion.div
                     key={msg.id}
-                    initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: TIMINGS.entrance, ease: CIVIC_EASE }}
                     className={`flex ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
-                    <div className={`flex gap-2 max-w-[85%] ${msg.type === 'user' ? 'flex-row-reverse' : ''}`}>
-                      {/* Avatar */}
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden ${
-                        msg.type === 'user' 
-                          ? 'bg-emerald-100'
-                          : 'bg-emerald-50 border border-emerald-100'
-                      }`}>
-                        {msg.type === 'user' ? (
-                          <User className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Bot className="w-5 h-5 text-emerald-600" />
-                        )}
+                    <div className={`flex gap-2 max-w-[88%] ${msg.type === 'user' ? 'flex-row-reverse' : ''}`}>
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                          msg.type === 'user' ? 'bg-emerald-100 text-emerald-800' : 'bg-white border border-emerald-200 text-emerald-700'
+                        }`}
+                      >
+                        {msg.type === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
                       </div>
-                      
-                      {/* Message bubble */}
-                      <div className={`px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
-                        msg.type === 'user'
-                          ? 'bg-emerald-600 text-white rounded-br-sm border border-emerald-700 shadow-sm'
-                          : 'bg-gray-50 text-gray-800 rounded-bl-sm border border-gray-200 shadow-sm'
-                      }`}>
+
+                      <div
+                        className={`px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed whitespace-pre-wrap ${
+                          msg.type === 'user'
+                            ? 'bg-emerald-700 text-white rounded-br-sm shadow-xs'
+                            : 'bg-white text-gray-800 rounded-bl-sm border border-gray-200 shadow-xs'
+                        }`}
+                      >
                         {msg.text}
                       </div>
                     </div>
                   </motion.div>
                 ))}
-                
-                {/* Typing indicator */}
+
                 {isTyping && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex justify-start"
-                  >
-                    <div className="flex gap-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100">
-                        <Bot className="w-4 h-4 text-emerald-600" />
+                  <div className="flex justify-start">
+                    <div className="flex gap-2 items-center">
+                      <div className="w-7 h-7 rounded-full bg-white border border-emerald-200 flex items-center justify-center">
+                        <Bot className="w-3.5 h-3.5 text-emerald-700" />
                       </div>
-                      <div className="px-4 py-3 rounded-2xl border rounded-bl-md bg-gray-50 border-gray-200 shadow-sm">
-                        <div className="flex gap-1">
-                          {[0, 1, 2].map((i) => (
-                            <motion.div
-                              key={i}
-                              className="w-2 h-2 bg-emerald-400 rounded-full"
-                              animate={{ y: [0, -4, 0] }}
-                              transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.1 }}
-                            />
-                          ))}
-                        </div>
+                      <div className="px-3.5 py-2.5 rounded-2xl border bg-white border-gray-200 shadow-xs flex gap-1">
+                        {[0, 1, 2].map((i) => (
+                          <motion.span
+                            key={i}
+                            className="w-1.5 h-1.5 bg-emerald-600 rounded-full"
+                            animate={{ opacity: [0.3, 1, 0.3] }}
+                            transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }}
+                          />
+                        ))}
                       </div>
                     </div>
-                  </motion.div>
+                  </div>
                 )}
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Input with Voice */}
-              <div className={`relative p-4 border-t ${isDark ? 'border-white/10 bg-black/20' : 'border-gray-200 bg-gray-50'}`}>
-                {/* Voice Recording Indicator */}
+              {/* Input & Voice Footer */}
+              <div className="p-3.5 border-t border-gray-200 bg-white">
                 <AnimatePresence>
                   {isListening && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      className="mb-3 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30"
+                      transition={{ duration: TIMINGS.dropdown, ease: CIVIC_EASE }}
+                      className="mb-2.5 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-red-50 border border-red-200 overflow-hidden"
                     >
-                      <motion.div
-                        className="w-3 h-3 bg-red-500 rounded-full"
-                        animate={{ scale: [1, 1.3, 1], opacity: [1, 0.5, 1] }}
-                        transition={{ duration: 0.8, repeat: Infinity }}
-                      />
-                      <span className="text-xs text-red-400 font-medium">Listening... speak now</span>
-                      {/* Mini waveform */}
-                      <div className="flex items-center gap-0.5 ml-auto">
-                        {[0,1,2,3,4,5,6].map(i => (
-                          <motion.div
-                            key={i}
-                            className="w-1 bg-red-400 rounded-full"
-                            animate={{ height: [4, 12 + Math.random() * 8, 4] }}
-                            transition={{ duration: 0.4, repeat: Infinity, delay: i * 0.05 }}
-                          />
-                        ))}
-                      </div>
+                      <span className="w-2.5 h-2.5 bg-red-600 rounded-full animate-pulse" />
+                      <span className="text-xs text-red-700 font-medium">Listening… speak now</span>
                     </motion.div>
                   )}
                 </AnimatePresence>
 
                 <div className="flex gap-2">
-                  {/* Voice Button */}
-                  <motion.button
+                  <button
+                    type="button"
                     onClick={toggleVoice}
-                    className={`px-3 py-3 rounded-xl font-medium text-sm flex items-center justify-center transition-all border ${
+                    className={`civic-btn px-2.5 py-2.5 rounded-xl flex items-center justify-center border cursor-pointer shrink-0 ${
                       isListening
-                        ? 'bg-red-500/20 text-red-400 border-red-500/30 shadow-lg shadow-red-500/20'
-                        : isDark ? 'bg-white/5 border-white/10 text-gray-400 hover:text-blue-400 hover:border-blue-500/30 hover:bg-blue-500/10' : 'bg-white border-gray-300 text-gray-600 hover:text-blue-600 hover:border-blue-500 hover:bg-blue-50'
+                        ? 'bg-red-50 text-red-700 border-red-300'
+                        : 'bg-white border-gray-200 text-gray-600 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
                     }`}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    title={isListening ? "Stop listening" : "Voice search"}
+                    title={isListening ? 'Stop listening' : 'Voice input'}
+                    aria-label={isListening ? 'Stop listening' : 'Voice input'}
                   >
-                    {isListening ? (
-                      <motion.div animate={{ scale: [1, 1.2, 1] }} transition={{ duration: 0.5, repeat: Infinity }}>
-                        <MicOff className="w-5 h-5" />
-                      </motion.div>
-                    ) : (
-                      <Mic className="w-5 h-5" />
-                    )}
-                  </motion.button>
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
 
-                  <div className="flex-1 relative">
+                  <div className="flex-1 relative min-w-0">
                     <input
                       ref={inputRef}
                       type="text"
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      onKeyPress={handleKeyPress}
-                      placeholder={isListening ? "🎤 Listening..." : "Ask me anything..."}
-                      className={`w-full border rounded-xl px-4 py-3 pr-12 text-sm placeholder-gray-500 focus:outline-none focus:ring-2 transition-all ${
-                        isListening 
-                          ? 'border-red-500/30 focus:ring-red-500/50' 
-                          : 'bg-white text-gray-900 border-gray-300 focus:ring-emerald-500 focus:border-emerald-500'
-                      }`}
+                      onKeyDown={handleKeyDown}
+                      placeholder={isListening ? 'Listening…' : 'Ask a question…'}
+                      className="civic-input w-full pl-3.5 pr-9 py-2.5 text-sm"
                     />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                      <Sparkles className="w-4 h-4 text-blue-400/50" />
-                    </div>
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600/60 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
-                  <motion.button
+
+                  <button
+                    type="button"
                     onClick={handleSend}
                     disabled={!input.trim() || isTyping}
-                    className={`px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center transition-all ${
+                    className={`civic-btn px-3.5 py-2.5 rounded-xl flex items-center justify-center shrink-0 ${
                       input.trim() && !isTyping
-                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700'
+                        ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-xs cursor-pointer'
                         : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                     }`}
-                    whileHover={input.trim() && !isTyping ? { scale: 1.05 } : {}}
-                    whileTap={input.trim() && !isTyping ? { scale: 0.95 } : {}}
+                    aria-label="Send message"
                   >
-                    {isTyping ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <Send className="w-5 h-5" />
-                    )}
-                  </motion.button>
+                    {isTyping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  </button>
                 </div>
-                
-                {/* Quick suggestions */}
-                <div className="flex gap-2 mt-3 overflow-x-auto scrollbar-thin pb-1">
-                  {['How to report?', 'Track complaint', 'Anti-spam system', 'Translate letter'].map((suggestion) => (
-                    <motion.button
+
+                {/* Quick prompts */}
+                <div className="flex gap-1.5 mt-2.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {['How to report?', 'Track complaint', 'Anti-spam', 'Translate letter'].map((suggestion) => (
+                    <button
                       key={suggestion}
+                      type="button"
                       onClick={() => setInput(suggestion)}
-                      className="flex-shrink-0 px-3 py-1.5 rounded-full border text-xs transition-all whitespace-nowrap bg-white border-gray-200 text-gray-600 hover:text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
+                      className="shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap bg-gray-50 border-gray-200 text-gray-600 hover:text-emerald-800 hover:bg-emerald-50 hover:border-emerald-200 transition-colors duration-150 cursor-pointer"
                     >
                       {suggestion}
-                    </motion.button>
+                    </button>
                   ))}
                 </div>
               </div>

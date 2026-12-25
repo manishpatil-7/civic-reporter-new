@@ -6,64 +6,70 @@ const steps = [
   { key: 'Resolved', label: 'Resolved', icon: CheckCircle2, color: 'emerald' },
 ];
 
-const statusIndex = { 'Pending': 0, 'In Progress': 1, 'Resolved': 2 };
+const statusIndex = { Pending: 0, 'In Progress': 1, Resolved: 2, Escalated: 1 };
 
-const StatusTracker = ({ status = 'Pending', compact = false }) => {
+const StatusTracker = ({ status = 'Pending', compact = false, showLabel = false }) => {
   const currentIdx = statusIndex[status] ?? 0;
 
-  // Static maps for tailwind colors
   const activeDotStyles = {
-    orange: 'bg-orange-500 shadow-sm shadow-orange-500/30',
-    blue: 'bg-blue-500 shadow-sm shadow-blue-500/30',
-    emerald: 'bg-emerald-500 shadow-sm shadow-emerald-500/30',
+    orange: 'bg-amber-500 ring-2 ring-amber-500/20',
+    blue: 'bg-blue-600 ring-2 ring-blue-600/20',
+    emerald: 'bg-emerald-600 ring-2 ring-emerald-600/20',
   };
 
   const activeLineStyles = {
-    orange: 'bg-orange-300',
+    orange: 'bg-amber-300',
     blue: 'bg-blue-300',
-    emerald: 'bg-emerald-300',
+    emerald: 'bg-emerald-400',
   };
 
   const currentIconStyles = {
-    orange: 'bg-orange-100 border-2 border-orange-500 shadow-md shadow-orange-500/20 text-orange-600',
-    blue: 'bg-blue-100 border-2 border-blue-500 shadow-md shadow-blue-500/20 text-blue-600',
-    emerald: 'bg-emerald-100 border-2 border-emerald-500 shadow-md shadow-emerald-500/20 text-emerald-600',
+    orange: 'bg-amber-50 border-2 border-amber-500 text-amber-700 shadow-xs',
+    blue: 'bg-blue-50 border-2 border-blue-600 text-blue-700 shadow-xs',
+    emerald: 'bg-emerald-50 border-2 border-emerald-600 text-emerald-700 shadow-xs',
   };
 
   const activeIconStyles = {
-    orange: 'bg-orange-50 border border-orange-300 text-orange-500',
-    blue: 'bg-blue-50 border border-blue-300 text-blue-500',
-    emerald: 'bg-emerald-50 border border-emerald-300 text-emerald-500',
+    orange: 'bg-amber-50 border border-amber-300 text-amber-600',
+    blue: 'bg-blue-50 border border-blue-300 text-blue-600',
+    emerald: 'bg-emerald-50 border border-emerald-300 text-emerald-600',
   };
 
   const activeTextStyles = {
-    orange: 'text-orange-600',
-    blue: 'text-blue-600',
-    emerald: 'text-emerald-600',
+    orange: 'text-amber-700 font-semibold',
+    blue: 'text-blue-700 font-semibold',
+    emerald: 'text-emerald-700 font-semibold',
   };
 
   if (compact) {
     return (
-      <div className="flex items-center space-x-1">
-        {steps.map((step, idx) => {
-          const isActive = idx <= currentIdx;
-          return (
-            <div key={step.key} className="flex items-center">
-              <div
-                className={`w-2.5 h-2.5 rounded-full transition-all ${
-                  isActive ? activeDotStyles[step.color] : 'bg-gray-200'
-                }`}
-              />
-              {idx < steps.length - 1 && (
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center">
+          {steps.map((step, idx) => {
+            const isActive = idx <= currentIdx;
+            return (
+              <div key={step.key} className="flex items-center">
                 <div
-                  className={`w-4 h-0.5 ${
-                    idx < currentIdx ? activeLineStyles[steps[idx + 1].color] : 'bg-gray-200'
+                  className={`w-2.5 h-2.5 rounded-full transition-colors duration-200 ${
+                    isActive ? activeDotStyles[step.color] : 'bg-gray-200'
                   }`}
                 />
-              )}
-            </div>
-          );
-        })}
+                {idx < steps.length - 1 && (
+                  <div
+                    className={`w-5 h-0.5 transition-colors duration-200 ${
+                      idx < currentIdx ? activeLineStyles[steps[idx + 1].color] : 'bg-gray-200'
+                    }`}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {showLabel && (
+          <span className="text-[11px] font-medium text-gray-500 tabular-nums">
+            Step {currentIdx + 1}/3 · {steps[currentIdx]?.label}
+          </span>
+        )}
       </div>
     );
   }
@@ -74,7 +80,7 @@ const StatusTracker = ({ status = 'Pending', compact = false }) => {
         const Icon = step.icon;
         const isActive = idx <= currentIdx;
         const isCurrent = idx === currentIdx;
-        
+
         let iconStyle = 'bg-gray-50 border border-gray-200 text-gray-400';
         if (isCurrent) iconStyle = currentIconStyles[step.color];
         else if (isActive) iconStyle = activeIconStyles[step.color];
@@ -83,12 +89,12 @@ const StatusTracker = ({ status = 'Pending', compact = false }) => {
           <div key={step.key} className="flex items-center flex-1 last:flex-none">
             <div className="flex flex-col items-center">
               <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${iconStyle}`}
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all duration-200 ${iconStyle}`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <span
-                className={`text-xs mt-2 font-medium ${
+                className={`text-[11px] sm:text-xs mt-2 font-medium text-center transition-colors duration-200 ${
                   isCurrent ? activeTextStyles[step.color] : isActive ? 'text-gray-700' : 'text-gray-400'
                 }`}
               >
@@ -97,10 +103,8 @@ const StatusTracker = ({ status = 'Pending', compact = false }) => {
             </div>
             {idx < steps.length - 1 && (
               <div
-                className={`flex-1 h-0.5 mx-2 rounded-full transition-all ${
-                  idx < currentIdx
-                    ? 'bg-emerald-300'
-                    : 'bg-gray-200'
+                className={`flex-1 h-0.5 mx-1.5 sm:mx-3 rounded-full transition-colors duration-200 ${
+                  idx < currentIdx ? 'bg-emerald-500' : 'bg-gray-200'
                 }`}
               />
             )}
