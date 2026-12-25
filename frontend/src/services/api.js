@@ -10,14 +10,47 @@ const api = axios.create({
 
 // Add interceptor to attach Firebase ID token to every request
 api.interceptors.request.use(async (config) => {
-  if (auth.currentUser) {
-    const token = await auth.currentUser.getIdToken();
-    config.headers.Authorization = `Bearer ${token}`;
+  if (auth.currentUser && !config.headers.Authorization) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Allow public endpoints to continue if Firebase token fetch fails
+    }
   }
   return config;
 }, (error) => {
   return Promise.reject(error);
 });
+
+// Retry once with a force-refreshed Firebase ID token on transient 401 expiry
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      auth.currentUser
+    ) {
+      originalRequest._retry = true;
+      try {
+        const freshToken = await auth.currentUser.getIdToken(true);
+        if (freshToken) {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${freshToken}`;
+          return api(originalRequest);
+        }
+      } catch {
+        // Fall through to caller error handling
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 // Upload image to Cloudinary
 export const uploadImage = async (file) => {
@@ -149,6 +182,7 @@ export const rejectAdminRequest = async (uid) => {
 // --- Notifications ---
 
 export const getNotifications = async () => {
+  if (!auth.currentUser) return { data: [] };
   return await api.get('/notifications');
 };
 

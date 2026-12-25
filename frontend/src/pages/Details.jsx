@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GoogleMap, useJsApiLoader } from '@react-google-maps/api';
+import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
 import toast from 'react-hot-toast';
 import AdvancedMarker from '../components/AdvancedMarker';
 import FadeImage from '../components/FadeImage';
@@ -160,11 +161,7 @@ const Details = () => {
   const [mapInstance, setMapInstance] = useState(null);
   const pdfRef = useRef();
 
-  const { isLoaded: isMapLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
-    mapIds: ['civic_map'],
-    libraries: ['marker']
-  });
+  const { isLoaded: isMapLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
 
   // Heart Burst Animation Component
   const HeartBurst = ({ x, y }) => {

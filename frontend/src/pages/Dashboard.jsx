@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, useInView, animate, AnimatePresence } from 'framer-motion';
 import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
+import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import AdvancedMarker from '../components/AdvancedMarker';
 import { getComplaints } from '../services/api';
@@ -191,11 +192,7 @@ const Dashboard = () => {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [mapInstance, setMapInstance] = useState(null);
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
-    mapIds: ['civic_map'],
-    libraries: ['marker'],
-  });
+  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
 
   const handleRefreshDashboard = useCallback(() => {
     setRefreshing(true);

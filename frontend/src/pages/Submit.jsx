@@ -19,6 +19,7 @@ import useUserLocation from '../hooks/useLocation';
 import exifr from 'exifr';
 import { getDepartment } from '../utils/departments';
 import { GoogleMap, useJsApiLoader } from '@react-google-maps/api';
+import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
 import AdvancedMarker from '../components/AdvancedMarker';
 import html2pdf from 'html2pdf.js';
 import { copyToClipboard } from '../utils/clipboard';
@@ -147,10 +148,7 @@ const Submit = () => {
 
   const [mapInstance, setMapInstance] = useState(null);
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
-    mapIds: ['civic_map'],
-  });
+  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
 
   const pdfRef = useRef();
 

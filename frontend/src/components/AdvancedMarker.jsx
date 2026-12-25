@@ -1,25 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
- * AdvancedMarker — replaces deprecated MarkerF with google.maps.marker.AdvancedMarkerElement
- * Requires mapId to be set on the GoogleMap component.
- * 
- * Props:
- *  - map: google.maps.Map instance
- *  - position: { lat, lng }
- *  - draggable: boolean
- *  - onDragEnd: (e) => void  (e.latLng available)
- *  - onClick: () => void
- *  - icon: URL string for a custom marker icon image
- *  - title: string
+ * AdvancedMarker — wraps google.maps.marker.AdvancedMarkerElement using native DOM events ('gmp-click', 'dragend').
  */
 const AdvancedMarker = ({ map, position, draggable, onDragEnd, onClick, icon, title }) => {
   const markerRef = useRef(null);
+  const onClickRef = useRef(onClick);
+  const onDragEndRef = useRef(onDragEnd);
+
+  onClickRef.current = onClick;
+  onDragEndRef.current = onDragEnd;
 
   useEffect(() => {
     if (!map || !position || !window.google?.maps?.marker?.AdvancedMarkerElement) return;
 
-    // Build marker content if icon URL is provided
     let content = undefined;
     if (icon) {
       const img = document.createElement('img');
@@ -30,41 +24,52 @@ const AdvancedMarker = ({ map, position, draggable, onDragEnd, onClick, icon, ti
       content = img;
     }
 
+    const hasClick = typeof onClickRef.current === 'function';
+    const isDraggable = Boolean(draggable);
+
     const marker = new window.google.maps.marker.AdvancedMarkerElement({
       map,
       position,
-      gmpDraggable: draggable || false,
+      gmpDraggable: isDraggable,
+      gmpClickable: hasClick,
       title: title || '',
       ...(content ? { content } : {}),
     });
 
-    if (onClick) {
-      marker.addListener('click', onClick);
+    const handleClick = () => {
+      onClickRef.current?.();
+    };
+
+    const handleDragEnd = () => {
+      onDragEndRef.current?.({
+        latLng: {
+          lat: () => marker.position.lat,
+          lng: () => marker.position.lng,
+        },
+      });
+    };
+
+    if (hasClick) {
+      marker.addEventListener('gmp-click', handleClick);
     }
 
-    if (onDragEnd) {
-      marker.addListener('dragend', (e) => {
-        // AdvancedMarkerElement dragend event has the marker's position
-        onDragEnd({
-          latLng: {
-            lat: () => marker.position.lat,
-            lng: () => marker.position.lng,
-          }
-        });
-      });
+    if (isDraggable && typeof onDragEndRef.current === 'function') {
+      marker.addEventListener('dragend', handleDragEnd);
     }
 
     markerRef.current = marker;
 
     return () => {
       if (markerRef.current) {
+        if (hasClick) markerRef.current.removeEventListener('gmp-click', handleClick);
+        if (isDraggable) markerRef.current.removeEventListener('dragend', handleDragEnd);
         markerRef.current.map = null;
         markerRef.current = null;
       }
     };
-  }, [map, position?.lat, position?.lng, draggable, icon]);
+  }, [map, position?.lat, position?.lng, draggable, icon, title]);
 
-  return null; // This component renders nothing — the marker is managed by the Maps API
+  return null;
 };
 
 export default AdvancedMarker;

@@ -14,6 +14,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid 
 } from 'recharts';
 import { GoogleMap, useJsApiLoader, InfoWindowF } from '@react-google-maps/api';
+import { GOOGLE_MAPS_LOADER_OPTIONS } from '../config/googleMaps';
 import AdvancedMarker from '../components/AdvancedMarker';
 import FadeImage from '../components/FadeImage';
 import html2pdf from 'html2pdf.js';
@@ -140,11 +141,7 @@ const Admin = () => {
 
   const severityValue = { High: 3, Medium: 2, Low: 1 };
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
-    mapIds: ['civic_map'],
-    libraries: ['marker']
-  });
+  const { isLoaded } = useJsApiLoader(GOOGLE_MAPS_LOADER_OPTIONS);
 
   const fetchComplaints = async () => {
     try {

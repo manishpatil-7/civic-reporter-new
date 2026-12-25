@@ -13,7 +13,7 @@ import { CIVIC_EASE, TIMINGS, dropdownMotion } from '../utils/motion';
 import toast from 'react-hot-toast';
 
 const Navbar = () => {
-  const { user, userData, isAdmin, logout } = useAuth();
+  const { user, userData, loading: authLoading, isAdmin, logout } = useAuth();
   const { language, currentLangObj, languages, setLanguage, changeLanguage, t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -26,6 +26,7 @@ const Navbar = () => {
   const dropdownRef = useRef(null);
   const mobileDropdownRef = useRef(null);
   const langDropdownRef = useRef(null);
+  const notifPollingPausedRef = useRef(false);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 8);
@@ -34,14 +35,20 @@ const Navbar = () => {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      fetchNotifications(true);
-      const interval = setInterval(() => fetchNotifications(false), 30000);
-      return () => clearInterval(interval);
-    } else {
-      setNotifications([]);
+    notifPollingPausedRef.current = false;
+    if (authLoading || !user) {
+      if (!user) setNotifications([]);
+      return;
     }
-  }, [user]);
+
+    fetchNotifications(true);
+    const interval = setInterval(() => {
+      if (!notifPollingPausedRef.current) {
+        fetchNotifications(false);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [user, authLoading]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -65,12 +72,15 @@ const Navbar = () => {
   }, []);
 
   const fetchNotifications = async (isInitial = false) => {
+    if (notifPollingPausedRef.current) return;
     if (isInitial) setLoadingNotifications(true);
     try {
       const res = await getNotifications();
       setNotifications(res.data || []);
-    } catch {
-      // keep existing notifications on background refresh error
+    } catch (err) {
+      if (err?.response?.status === 401 || err?.response?.status === 403) {
+        notifPollingPausedRef.current = true;
+      }
     } finally {
       if (isInitial) setLoadingNotifications(false);
     }
