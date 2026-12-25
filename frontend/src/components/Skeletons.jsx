@@ -12,23 +12,35 @@ export const SkeletonBlock = ({ className = '', style }) => (
 );
 
 /* ── 1. Dashboard / Admin KPI Stats Skeleton ───────────────────────────────── */
-export const StatsGridSkeleton = ({ count = 4, colsClass = 'grid-cols-2 sm:grid-cols-4' }) => (
-  <div className={`grid ${colsClass} gap-3`} aria-busy="true" aria-label="Loading statistics">
-    {Array.from({ length: count }).map((_, i) => (
-      <div
-        key={i}
-        className="rounded-xl border p-4 flex items-center gap-3 bg-white"
-        style={{ borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-xs)' }}
-      >
-        <SkeletonBlock className="w-9 h-9 rounded-lg shrink-0" />
-        <div className="flex-1 min-w-0 space-y-2">
-          <SkeletonBlock className="h-6 w-12" />
-          <SkeletonBlock className="h-3 w-20" />
+export const StatsGridSkeleton = ({
+  count = 4,
+  colsClass,
+  columns,
+  className = '',
+}) => {
+  const resolvedCols = colsClass || columns || 'grid-cols-2 sm:grid-cols-4';
+  return (
+    <div
+      className={`grid ${resolvedCols} gap-3 ${className}`.trim()}
+      aria-busy="true"
+      aria-label="Loading statistics"
+    >
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="rounded-xl border p-4 flex flex-col min-[390px]:flex-row items-start min-[390px]:items-center gap-2 min-[390px]:gap-3 bg-white"
+          style={{ borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-xs)' }}
+        >
+          <SkeletonBlock className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0" />
+          <div className="flex-1 min-w-0 space-y-2">
+            <SkeletonBlock className="h-5 w-10" />
+            <SkeletonBlock className="h-3 w-20" />
+          </div>
         </div>
-      </div>
-    ))}
-  </div>
-);
+      ))}
+    </div>
+  );
+};
 
 /* ── 2. Complaint Card Skeleton (exact match to ComplaintCard.jsx) ─────────── */
 export const ComplaintCardSkeleton = () => (
@@ -42,8 +54,8 @@ export const ComplaintCardSkeleton = () => (
       <div className="absolute top-3 right-3 h-5 w-16 rounded-full bg-white/75" />
     </div>
 
-    <div className="p-4 flex flex-col flex-1 gap-3">
-      <div className="flex items-start justify-between gap-3">
+    <div className="p-3.5 sm:p-4 flex flex-col flex-1 gap-2.5">
+      <div className="flex items-start justify-between gap-2.5">
         <SkeletonBlock className="h-4 w-3/5" />
         <SkeletonBlock className="h-5 w-14 rounded-full shrink-0" />
       </div>
@@ -72,23 +84,27 @@ export const ComplaintCardSkeleton = () => (
 export const ComplaintListSkeleton = ({
   count = 6,
   showSectionHeader = false,
-  gridClass = 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3',
-}) => (
-  <div className="space-y-6" aria-busy="true" aria-label="Loading complaints">
-    {showSectionHeader && (
-      <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: 'var(--color-border)' }}>
-        <SkeletonBlock className="w-8 h-8 rounded-lg shrink-0" />
-        <SkeletonBlock className="h-4 w-44" />
-        <SkeletonBlock className="ml-auto h-5 w-16 rounded-full" />
+  gridClass,
+  columns,
+}) => {
+  const resolvedGrid = gridClass || columns || 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3';
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading complaints">
+      {showSectionHeader && (
+        <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: 'var(--color-border)' }}>
+          <SkeletonBlock className="w-8 h-8 rounded-lg shrink-0" />
+          <SkeletonBlock className="h-4 w-44" />
+          <SkeletonBlock className="ml-auto h-5 w-16 rounded-full" />
+        </div>
+      )}
+      <div className={`grid ${resolvedGrid} gap-4`}>
+        {Array.from({ length: count }).map((_, i) => (
+          <ComplaintCardSkeleton key={i} />
+        ))}
       </div>
-    )}
-    <div className={`grid ${gridClass} gap-4`}>
-      {Array.from({ length: count }).map((_, i) => (
-        <ComplaintCardSkeleton key={i} />
-      ))}
     </div>
-  </div>
-);
+  );
+};
 
 /* ── 4. Map Panel Skeleton ─────────────────────────────────────────────────── */
 export const MapPanelSkeleton = ({ heightClass = 'h-72', showLegendList = true }) => (

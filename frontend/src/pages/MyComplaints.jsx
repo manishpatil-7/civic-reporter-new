@@ -180,7 +180,7 @@ const MyComplaints = () => {
             <SkeletonBlock className="h-14 w-full rounded-xl" />
             <ComplaintListSkeleton
               count={3}
-              columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+              gridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
             />
           </div>
         ) : error ? (

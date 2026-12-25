@@ -165,8 +165,8 @@ const DeptSection = ({ dept, complaints }) => {
         </span>
       </div>
 
-      {/* Cards grid — generous column sizing from 320px to 2560px */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
+      {/* Cards grid — compact 3-col on desktop matching skeleton */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {complaints.map((c) => (
           <ComplaintCard key={c._id || c.id} complaint={c} />
         ))}
@@ -602,7 +602,8 @@ const Dashboard = () => {
             {isInitialLoad ? (
               <ComplaintListSkeleton
                 count={6}
-                columns="grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3"
+                showSectionHeader
+                gridClass="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
               />
             ) : activeDept !== 'all' ? (
               displayedLength(grouped[activeDept]) === 0 ? (

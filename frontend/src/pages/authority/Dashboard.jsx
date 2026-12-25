@@ -154,7 +154,7 @@ const AuthorityDashboard = () => {
 
         {/* Complaint Cards Grid */}
         {isInitialLoad ? (
-          <ComplaintListSkeleton count={6} columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
+          <ComplaintListSkeleton count={6} gridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" />
         ) : complaints.length === 0 ? (
           <EmptyState
             heading="No complaints assigned"

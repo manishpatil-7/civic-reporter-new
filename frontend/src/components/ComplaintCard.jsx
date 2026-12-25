@@ -93,10 +93,10 @@ const ComplaintCard = ({ complaint, showStepLabel = false }) => {
         </div>
 
         {/* Body */}
-        <div className="p-4 flex flex-col flex-1 gap-2.5">
+        <div className="p-3.5 sm:p-4 flex flex-col flex-1 gap-2.5">
           {/* Title + Severity */}
           <div className="flex items-start justify-between gap-2.5">
-            <h3 className="text-sm font-heading font-bold leading-snug line-clamp-2 min-w-0" style={{ color: 'var(--color-text)' }}>
+            <h3 className="text-sm font-display font-bold leading-snug truncate capitalize min-w-0" style={{ color: 'var(--color-text)' }}>
               {complaint.problemType}
             </h3>
             <span className={`${priorityTag(complaint.severity)} shrink-0`}>
