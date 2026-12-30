@@ -26,7 +26,13 @@ const upload = multer({ limits: { fileSize: 25 * 1024 * 1024 } });
 // ===================================================
 // GOOGLE GEMINI CLIENT CONFIGURATION
 // ===================================================
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const getGeminiApiKey = () => (process.env.GEMINI_API_KEY || "").trim();
+const getGenAI = () => new GoogleGenerativeAI(getGeminiApiKey());
+
+const PRIMARY_GEMINI_MODEL = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+const GEMINI_MODEL_CANDIDATES = Array.from(
+  new Set([PRIMARY_GEMINI_MODEL, "gemini-2.5-flash-lite"])
+);
 
 const safetySettings = [
   { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
@@ -36,7 +42,7 @@ const safetySettings = [
 ];
 
 const jsonModelConfig = {
-  model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  model: PRIMARY_GEMINI_MODEL,
   generationConfig: {
     temperature: 0.1,
     maxOutputTokens: 2048,
@@ -46,7 +52,7 @@ const jsonModelConfig = {
 };
 
 const textModelConfig = {
-  model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  model: PRIMARY_GEMINI_MODEL,
   generationConfig: {
     temperature: 0.2,
     maxOutputTokens: 4096,
@@ -54,11 +60,21 @@ const textModelConfig = {
   safetySettings,
 };
 
+const getVisionModel = (modelName = PRIMARY_GEMINI_MODEL) =>
+  getGenAI().getGenerativeModel({ ...jsonModelConfig, model: modelName });
+
+const getTranslationModel = (modelName = PRIMARY_GEMINI_MODEL) =>
+  getGenAI().getGenerativeModel({ ...textModelConfig, model: modelName });
+
 let visionModel, translationModel;
 try {
-  visionModel = genAI.getGenerativeModel(jsonModelConfig);
-  translationModel = genAI.getGenerativeModel(textModelConfig);
-  console.log("✅ Gemini models initialized (JSON Vision + Text Translation)");
+  if (getGeminiApiKey()) {
+    visionModel = getVisionModel();
+    translationModel = getTranslationModel();
+    console.log("✅ Gemini models initialized (JSON Vision + Text Translation)");
+  } else {
+    console.warn("⚠️ GEMINI_API_KEY is empty at startup");
+  }
 } catch (err) {
   console.error("❌ Failed to initialize Gemini models:", err.message);
 }
@@ -67,6 +83,15 @@ try {
  * Downloads image from URL and converts to base64 buffer for Gemini
  */
 async function fetchImageBase64(imageUrl) {
+  if (typeof imageUrl === "string" && imageUrl.startsWith("data:")) {
+    const match = imageUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      return {
+        mimeType: match[1] || "image/jpeg",
+        base64Image: match[2],
+      };
+    }
+  }
   if (imageUrl.startsWith("file://") || fs.existsSync(imageUrl)) {
     const filePath = imageUrl.startsWith("file://") ? fileURLToPath(imageUrl) : imageUrl;
     const buffer = await fs.promises.readFile(filePath);
@@ -97,11 +122,11 @@ async function fetchImageBase64(imageUrl) {
 /**
  * Gets base64 image data directly from memory buffer when available, avoiding network round-trip.
  */
-async function getImageBase64Data(imageUrl, imageBuffer) {
+async function getImageBase64Data(imageUrl, imageBuffer, mimeTypeHint = "image/jpeg") {
   if (imageBuffer && Buffer.isBuffer(imageBuffer)) {
     return {
       base64Image: imageBuffer.toString("base64"),
-      mimeType: "image/jpeg",
+      mimeType: mimeTypeHint || "image/jpeg",
     };
   }
   if (imageUrl) {
@@ -111,62 +136,72 @@ async function getImageBase64Data(imageUrl, imageBuffer) {
 }
 
 /**
- * Safe caller for Gemini Vision with exponential backoff on 429/quota
+ * Safe caller for Gemini Vision with retry and automatic lite-model failover
  */
 async function callGeminiVision(base64Image, mimeType, promptText) {
-  if (!visionModel) {
-    throw new Error("Gemini Vision model is not initialized.");
+  if (!getGeminiApiKey()) {
+    throw new Error("GEMINI_API_KEY is not configured (503).");
   }
 
   let lastError;
-  for (let i = 0; i < 3; i++) {
-    try {
-      const result = await visionModel.generateContent({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                inlineData: {
-                  mimeType: mimeType,
-                  data: base64Image,
+  for (let mIdx = 0; mIdx < GEMINI_MODEL_CANDIDATES.length; mIdx++) {
+    const modelName = GEMINI_MODEL_CANDIDATES[mIdx];
+    const model = getVisionModel(modelName);
+    const maxAttempts = mIdx === 0 ? 2 : 1;
+
+    for (let i = 0; i < maxAttempts; i++) {
+      try {
+        const result = await model.generateContent({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: mimeType,
+                    data: base64Image,
+                  },
                 },
-              },
-              {
-                text: promptText,
-              },
-            ],
-          },
-        ],
-      });
+                {
+                  text: promptText,
+                },
+              ],
+            },
+          ],
+        });
 
-      const response = await result.response;
-      const rawText = response.text();
-      const cleaned = rawText.replace(/```json/g, "").replace(/```/g, "").trim();
-      const jsonStart = cleaned.indexOf("{");
-      const jsonEnd = cleaned.lastIndexOf("}") + 1;
-      return JSON.parse(cleaned.substring(jsonStart, jsonEnd));
-    } catch (err) {
-      lastError = err;
-      const msg = err.message || "";
-      const isRetryable =
-        msg.includes("429") ||
-        msg.includes("quota") ||
-        msg.includes("rate") ||
-        msg.includes("503") ||
-        msg.includes("Service Unavailable") ||
-        msg.includes("high demand") ||
-        msg.includes("temporarily") ||
-        msg.includes("overloaded") ||
-        msg.includes("500") ||
-        msg.includes("Please retry");
+        const response = await result.response;
+        const rawText = response.text();
+        const cleaned = rawText.replace(/```json/g, "").replace(/```/g, "").trim();
+        const jsonStart = cleaned.indexOf("{");
+        const jsonEnd = cleaned.lastIndexOf("}") + 1;
+        return JSON.parse(cleaned.substring(jsonStart, jsonEnd));
+      } catch (err) {
+        lastError = err;
+        const msg = err.message || "";
+        const isRetryable =
+          msg.includes("429") ||
+          msg.includes("quota") ||
+          msg.includes("rate") ||
+          msg.includes("503") ||
+          msg.includes("Service Unavailable") ||
+          msg.includes("high demand") ||
+          msg.includes("temporarily") ||
+          msg.includes("overloaded") ||
+          msg.includes("500") ||
+          msg.includes("404") ||
+          msg.includes("Please retry");
 
-      if (isRetryable && i < 2) {
-        const delay = Math.pow(2, i) * 1500;
-        console.log(`⏳ Gemini transient issue (${msg.slice(0, 50)}...). Retrying attempt ${i + 2}/3 in ${delay}ms...`);
-        await sleep(delay);
-      } else {
-        throw err;
+        if (isRetryable && i + 1 < maxAttempts) {
+          const delay = 1200;
+          console.log(`⏳ Gemini transient issue (${modelName}: ${msg.slice(0, 60)}). Retrying...`);
+          await sleep(delay);
+        } else if (isRetryable && mIdx + 1 < GEMINI_MODEL_CANDIDATES.length) {
+          console.log(`🔄 Switching Gemini Vision to fallback model ${GEMINI_MODEL_CANDIDATES[mIdx + 1]}...`);
+          break;
+        } else {
+          throw err;
+        }
       }
     }
   }
@@ -204,13 +239,14 @@ function calculateYoloSeverity(detectionCount, maxConfidence) {
 async function analyzeWithGeminiVision({
   imageUrl,
   imageBuffer,
+  imageMimeType = "image/jpeg",
   userName = "Concerned Citizen",
   locationAddress = "",
   authorityInfo = null,
   hintCategory = "",
 }) {
   try {
-    const { base64Image, mimeType } = await getImageBase64Data(imageUrl, imageBuffer);
+    const { base64Image, mimeType } = await getImageBase64Data(imageUrl, imageBuffer, imageMimeType);
 
     const promptText = `You are an expert municipal infrastructure verification AI for civic complaint systems in India.
 Analyze this photo with strict scrutiny to determine if it shows a GENUINE public civic infrastructure defect or municipal hazard in an outdoor public space.
@@ -459,12 +495,12 @@ router.get("/status", async (req, res) => {
         cliDiagnostic,
       },
       geminiVision: {
-        ready: !!visionModel,
+        ready: !!getGeminiApiKey(),
         primaryFor: ["streetlight"],
         fallbackFor: ["pothole", "garbage", "unidentified"],
       },
       translation: {
-        ready: !!translationModel,
+        ready: !!getGeminiApiKey(),
         languagesCount: supportedLanguages.length,
       },
     });
@@ -503,6 +539,7 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
   try {
     let imageUrl = req.body?.imageUrl;
     let imageBuffer = req.file?.buffer;
+    const imageMimeType = req.file?.mimetype || "image/jpeg";
     const userName = req.body?.userName || "Concerned Citizen";
     const locationAddress = req.body?.locationAddress || "";
     let authorityInfo = req.body?.authorityInfo || null;
@@ -604,6 +641,7 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
       const visionResult = await analyzeWithGeminiVision({
         imageUrl,
         imageBuffer,
+        imageMimeType,
         userName,
         locationAddress,
         authorityInfo,
@@ -677,6 +715,7 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
       const visionResult = await analyzeWithGeminiVision({
         imageUrl,
         imageBuffer,
+        imageMimeType,
         userName,
         locationAddress,
         authorityInfo,
@@ -690,9 +729,10 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
     // ==============================================================
     if (isStreetlight) {
       console.log("💡 Routing image to Gemini Vision Primary Service for Streetlight Inspection");
-      const stImageUrl = imageUrl || (imageBuffer ? "data:image/jpeg;base64," + imageBuffer.toString("base64") : "");
       return await handleStreetlightGeminiPrimary({
-        imageUrl: stImageUrl,
+        imageUrl,
+        imageBuffer,
+        imageMimeType,
         userName,
         locationAddress,
         authorityInfo,
@@ -802,6 +842,7 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
     const visionResult = await analyzeWithGeminiVision({
       imageUrl,
       imageBuffer,
+      imageMimeType,
       userName,
       locationAddress,
       authorityInfo,
@@ -845,13 +886,15 @@ router.post("/analyze", upload.single("image"), async (req, res) => {
  */
 async function handleStreetlightGeminiPrimary({
   imageUrl,
+  imageBuffer = null,
+  imageMimeType = "image/jpeg",
   userName,
   locationAddress,
   authorityInfo,
   res,
 }) {
   try {
-    const { base64Image, mimeType } = await fetchImageBase64(imageUrl);
+    const { base64Image, mimeType } = await getImageBase64Data(imageUrl, imageBuffer, imageMimeType);
 
     const promptText = `You are a professional municipal electrical & public works infrastructure inspector.
 Analyze this image of a public streetlight, lamp post, or lighting installation.
@@ -1036,6 +1079,7 @@ router.post("/road-damage/detect", upload.single("image"), async (req, res) => {
     const visionResult = await analyzeWithGeminiVision({
       imageUrl,
       imageBuffer,
+      imageMimeType: req.file?.mimetype || "image/jpeg",
       userName: req.body?.userName || "Concerned Citizen",
       locationAddress: req.body?.locationAddress || "",
       authorityInfo: req.body?.authorityInfo,
@@ -1110,6 +1154,7 @@ router.post("/garbage/detect", upload.single("image"), async (req, res) => {
     const visionResult = await analyzeWithGeminiVision({
       imageUrl,
       imageBuffer,
+      imageMimeType: req.file?.mimetype || "image/jpeg",
       userName: req.body?.userName || "Concerned Citizen",
       locationAddress: req.body?.locationAddress || "",
       authorityInfo: req.body?.authorityInfo,
@@ -1134,7 +1179,9 @@ router.post("/streetlight/detect", upload.single("image"), async (req, res) => {
     }
 
     return await handleStreetlightGeminiPrimary({
-      imageUrl: imageUrl || "data:image/jpeg;base64," + imageBuffer.toString("base64"),
+      imageUrl,
+      imageBuffer,
+      imageMimeType: req.file?.mimetype || "image/jpeg",
       userName: req.body?.userName,
       locationAddress: req.body?.locationAddress,
       authorityInfo: req.body?.authorityInfo,
@@ -1202,23 +1249,28 @@ router.post("/translate", async (req, res) => {
       return res.json({ translatedText: text, language: lang });
     }
 
-    if (!translationModel) {
+    if (!getGeminiApiKey()) {
       return res.status(500).json({ message: "Translation model not available" });
     }
 
     let translatedText;
     let lastError;
 
-    for (let i = 0; i < 3; i++) {
-      try {
-        console.log(`Translation attempt ${i + 1}/3 to ${lang.name}...`);
-        const result = await translationModel.generateContent({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `Translate the following formal complaint letter into ${lang.name} (${lang.nativeName}).
+    for (let mIdx = 0; mIdx < GEMINI_MODEL_CANDIDATES.length && !translatedText; mIdx++) {
+      const modelName = GEMINI_MODEL_CANDIDATES[mIdx];
+      const activeTranslator = getTranslationModel(modelName);
+      const maxAttempts = mIdx === 0 ? 2 : 1;
+
+      for (let i = 0; i < maxAttempts; i++) {
+        try {
+          console.log(`Translation attempt ${i + 1}/${maxAttempts} (${modelName}) to ${lang.name}...`);
+          const result = await activeTranslator.generateContent({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `Translate the following formal complaint letter into ${lang.name} (${lang.nativeName}).
 
 CRITICAL TRANSLATION RULES:
 - Maintain the EXACT formal tone and structure of the complaint letter
@@ -1230,35 +1282,41 @@ CRITICAL TRANSLATION RULES:
 
 Complaint Letter:
 ${text}`,
-                },
-              ],
-            },
-          ],
-        });
+                  },
+                ],
+              },
+            ],
+          });
 
-        const response = await result.response;
-        let rawTranslation = response.text().trim();
-        rawTranslation = rawTranslation
-          .replace(/^```[\w]*\n?/gm, "")
-          .replace(/```$/gm, "")
-          .trim();
+          const response = await result.response;
+          let rawTranslation = response.text().trim();
+          rawTranslation = rawTranslation
+            .replace(/^```[\w]*\n?/gm, "")
+            .replace(/```$/gm, "")
+            .trim();
 
-        translatedText = rawTranslation;
-        break;
-      } catch (err) {
-        lastError = err;
-        const msg = err.message || "";
-        if (
-          (msg.includes("429") ||
+          translatedText = rawTranslation;
+          break;
+        } catch (err) {
+          lastError = err;
+          const msg = err.message || "";
+          const isRetryable =
+            msg.includes("429") ||
             msg.includes("quota") ||
             msg.includes("rate") ||
-            msg.includes("Please retry")) &&
-          i < 2
-        ) {
-          const delay = Math.pow(2, i) * 3000;
-          await sleep(delay);
-        } else {
-          throw err;
+            msg.includes("503") ||
+            msg.includes("high demand") ||
+            msg.includes("unavailable") ||
+            msg.includes("404") ||
+            msg.includes("Please retry");
+
+          if (isRetryable && i + 1 < maxAttempts) {
+            await sleep(1500);
+          } else if (isRetryable && mIdx + 1 < GEMINI_MODEL_CANDIDATES.length) {
+            break;
+          } else {
+            throw err;
+          }
         }
       }
     }

@@ -66,11 +66,39 @@ def get_yolo_model(model_type):
             return None
     return None
 
+# Verify runtime dependencies + model weights before advertising worker ready
+has_pothole = os.path.exists(POTHOLE_PATH)
+has_garbage = os.path.exists(GARBAGE_PATH)
+
+if not has_pothole and not has_garbage:
+    sys.stdout.write(json.dumps({
+        "status": "unavailable",
+        "reason": "No local YOLO .pt weight files found on disk",
+        "pothole": False,
+        "garbage": False
+    }) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
+
+try:
+    import torch  # noqa: F401
+    from ultralytics import YOLO  # noqa: F401
+except Exception as e:
+    sys.stderr.write(f"Worker: Runtime dependency unavailable ({e})\n")
+    sys.stdout.write(json.dumps({
+        "status": "unavailable",
+        "reason": str(e),
+        "pothole": has_pothole,
+        "garbage": has_garbage
+    }) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
+
 # Preload models warm in memory at boot
 try:
-    if os.path.exists(POTHOLE_PATH):
+    if has_pothole:
         get_yolo_model("pothole")
-    if os.path.exists(GARBAGE_PATH):
+    if has_garbage:
         get_yolo_model("garbage")
 except Exception as e:
     sys.stderr.write(f"Worker: Warmup notice: {e}\n")
@@ -78,8 +106,8 @@ except Exception as e:
 # Signal to Node.js that the worker process is online and models ready
 sys.stdout.write(json.dumps({
     "status": "ready",
-    "pothole": os.path.exists(POTHOLE_PATH),
-    "garbage": os.path.exists(GARBAGE_PATH)
+    "pothole": has_pothole,
+    "garbage": has_garbage
 }) + "\n")
 sys.stdout.flush()
 

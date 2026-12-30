@@ -54,7 +54,7 @@ const AdvancedMarker = ({ map, position, draggable, onDragEnd, onClick, icon, ti
     }
 
     if (isDraggable && typeof onDragEndRef.current === 'function') {
-      marker.addEventListener('dragend', handleDragEnd);
+      marker.addEventListener('gmp-dragend', handleDragEnd);
     }
 
     markerRef.current = marker;
@@ -62,7 +62,7 @@ const AdvancedMarker = ({ map, position, draggable, onDragEnd, onClick, icon, ti
     return () => {
       if (markerRef.current) {
         if (hasClick) markerRef.current.removeEventListener('gmp-click', handleClick);
-        if (isDraggable) markerRef.current.removeEventListener('dragend', handleDragEnd);
+        if (isDraggable) markerRef.current.removeEventListener('gmp-dragend', handleDragEnd);
         markerRef.current.map = null;
         markerRef.current = null;
       }

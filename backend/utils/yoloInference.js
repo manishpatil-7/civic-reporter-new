@@ -17,15 +17,36 @@ const WORKER_SCRIPT_PATH = path.resolve(__dirname, "../inference_service/yolo_wo
 
 let workerProcess = null;
 let workerReady = false;
+let workerUnavailable = false;
+let workerUnavailableReason = "";
 const pendingRequests = new Map();
 let requestIdCounter = 0;
+
+function getOptimizedImageUrl(url) {
+  if (!url || typeof url !== "string") return url;
+  if (url.includes("res.cloudinary.com") && url.includes("/upload/")) {
+    if (!url.includes("/upload/w_640")) {
+      return url.replace("/upload/", "/upload/w_640,c_limit,q_80/");
+    }
+  }
+  return url;
+}
 
 /**
  * Initializes and manages a persistent in-memory YOLO worker.
  * Eliminates cold-start PyTorch import overhead.
  */
 export function initWorker() {
+  if (workerUnavailable) return;
   if (workerProcess && !workerProcess.killed) return;
+
+  const avail = checkLocalModelsAvailable();
+  if (!avail.pothole && !avail.garbage) {
+    workerUnavailable = true;
+    workerUnavailableReason = "No local YOLO .pt model weights found";
+    console.warn("ℹ️ YOLO worker skipped:", workerUnavailableReason);
+    return;
+  }
 
   const pythonCmd = process.platform === "win32" ? "python" : "python3";
   console.log("🚀 Spawning persistent in-memory YOLO worker...");
@@ -48,6 +69,17 @@ export function initWorker() {
         if (data.status === "ready") {
           workerReady = true;
           console.log("✅ Persistent YOLO worker ready in RAM:", data);
+          return;
+        }
+        if (data.status === "unavailable") {
+          workerUnavailable = true;
+          workerUnavailableReason = data.reason || "YOLO runtime unavailable on host";
+          workerReady = false;
+          console.warn("⚠️ YOLO worker unavailable — falling back directly to Gemini Vision:", workerUnavailableReason);
+          for (const [id, { reject }] of pendingRequests.entries()) {
+            reject(new Error(workerUnavailableReason));
+          }
+          pendingRequests.clear();
           return;
         }
         if (data.id && pendingRequests.has(data.id)) {
@@ -82,14 +114,22 @@ export function initWorker() {
  * Executes inference through the persistent in-memory worker.
  */
 async function runWorkerInference({ imagePath, modelType, confidenceThreshold }) {
+  if (workerUnavailable) {
+    throw new Error(workerUnavailableReason || "YOLO worker unavailable");
+  }
+
   initWorker();
 
   // If worker process is still booting, wait up to 3.5s for ready signal
-  if (!workerReady) {
+  if (!workerReady && !workerUnavailable) {
     const startWait = Date.now();
-    while (!workerReady && Date.now() - startWait < 3500) {
+    while (!workerReady && !workerUnavailable && Date.now() - startWait < 3500) {
       await new Promise((r) => setTimeout(r, 100));
     }
+  }
+
+  if (workerUnavailable) {
+    throw new Error(workerUnavailableReason || "YOLO worker unavailable");
   }
 
   const id = `req_${++requestIdCounter}_${Date.now()}`;
@@ -237,8 +277,11 @@ export async function runYoloInference({
   let tempFilePath = null;
 
   try {
+    // Skip expensive Python spawning if requested local weights or PyTorch runtime are unavailable
+    const useHttpService = process.env.USE_YOLO_HTTP === "true" && INFERENCE_CONFIG.yoloInferenceUrl;
+
     // 1. Try FastAPI HTTP Service only if explicitly configured
-    if (process.env.USE_YOLO_HTTP === "true" && INFERENCE_CONFIG.yoloInferenceUrl) {
+    if (useHttpService) {
       try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), INFERENCE_CONFIG.httpTimeoutMs);
@@ -272,18 +315,24 @@ export async function runYoloInference({
       }
     }
 
-/**
- * Optimizes Cloudinary or remote image URLs to 640px limit to minimize download latency and RAM.
- */
-function getOptimizedImageUrl(url) {
-  if (!url || typeof url !== "string") return url;
-  if (url.includes("res.cloudinary.com") && url.includes("/upload/")) {
-    if (!url.includes("/upload/w_640")) {
-      return url.replace("/upload/", "/upload/w_640,c_limit,q_80/");
+    const avail = checkLocalModelsAvailable();
+    const weightMissing =
+      (modelType === "pothole" && !avail.pothole) ||
+      (modelType === "garbage" && !avail.garbage) ||
+      (modelType === "both" && !avail.pothole && !avail.garbage);
+
+    if (weightMissing || workerUnavailable) {
+      return {
+        success: false,
+        error: weightMissing ? "Requested YOLO weights not found on host" : workerUnavailableReason,
+        model: "none",
+        detectionCount: 0,
+        maxConfidence: 0.0,
+        detections: [],
+        analysisProvider: "yolo",
+        canReportManually: true,
+      };
     }
-  }
-  return url;
-}
 
     // 2. Prepare local file for CLI runner
     let resolvedPath = imagePath;

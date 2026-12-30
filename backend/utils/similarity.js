@@ -7,9 +7,6 @@
 
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-// Initialize Gemini client
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-
 // Use the text-embedding model (fallback to older ones if needed)
 const EMBEDDING_MODEL = "gemini-embedding-001";
 
@@ -24,6 +21,9 @@ export async function generateEmbedding(text) {
   }
 
   try {
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) return null;
+    const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ model: EMBEDDING_MODEL });
     const result = await model.embedContent(text);
     return result.embedding.values;

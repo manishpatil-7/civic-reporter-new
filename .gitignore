@@ -40,6 +40,8 @@ Thumbs.db
 *.jpg
 *.xml
 backend/models/*.pt
+!backend/models/pothole_best.pt
+!backend/models/garbage_best.pt
 
 # Python cache
 __pycache__/

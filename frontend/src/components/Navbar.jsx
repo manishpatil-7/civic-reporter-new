@@ -29,6 +29,7 @@ const Navbar = () => {
   const mobileDropdownRef = useRef(null);
   const langDropdownRef = useRef(null);
   const notifPollingPausedRef = useRef(false);
+  const notifInFlightRef = useRef(false);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 8);
@@ -79,7 +80,8 @@ const Navbar = () => {
   }, []);
 
   const fetchNotifications = async (isInitial = false) => {
-    if (notifPollingPausedRef.current) return;
+    if (notifPollingPausedRef.current || notifInFlightRef.current) return;
+    notifInFlightRef.current = true;
     if (isInitial) setLoadingNotifications(true);
     try {
       const res = await getNotifications();
@@ -90,6 +92,7 @@ const Navbar = () => {
         if (user?.uid) failedNotifUids.add(user.uid);
       }
     } finally {
+      notifInFlightRef.current = false;
       if (isInitial) setLoadingNotifications(false);
     }
   };

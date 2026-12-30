@@ -1,5 +1,5 @@
+import "dotenv/config";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import connectDB from "./config/db.js";
 import { initWorker } from "./utils/yoloInference.js";
@@ -13,9 +13,6 @@ import notificationRoutes from "./routes/notification.js";
 import otpRoutes from "./routes/otp.js";
 import locationRoutes from "./routes/location.js";
 import duplicateRoutes from "./routes/duplicate.js";
-
-// Load env first
-dotenv.config();
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
@@ -55,4 +52,4 @@ const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Server running on port ${PORT}`);
-});
+});
