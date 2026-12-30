@@ -83,11 +83,18 @@ const DEPT_CONFIG = [
   },
 ];
 
-function getDeptId(problemType = '') {
-  const pt = problemType.toLowerCase().trim();
-  for (const dept of DEPT_CONFIG) {
-    if (dept.id === 'general') continue;
-    if (dept.keys.some((k) => pt.includes(k))) return dept.id;
+function getDeptId(problemType = '', department = '') {
+  const dept = (department || '').toLowerCase().trim();
+  if (dept && !dept.includes('general')) {
+    if (dept.includes('road') || dept.includes('infrastructure')) return 'road';
+    if (dept.includes('sanitation') || dept.includes('waste')) return 'sanitation';
+    if (dept.includes('electric') || dept.includes('light')) return 'electricity';
+    if (dept.includes('water') || dept.includes('sewage') || dept.includes('drain')) return 'water';
+  }
+  const pt = (problemType || '').toLowerCase().trim();
+  for (const cfg of DEPT_CONFIG) {
+    if (cfg.id === 'general') continue;
+    if (cfg.keys.some((k) => pt.includes(k))) return cfg.id;
   }
   return 'general';
 }
@@ -243,7 +250,7 @@ const Dashboard = () => {
     for (const dept of DEPT_CONFIG) map[dept.id] = [];
 
     for (const c of filteredComplaints) {
-      const id = getDeptId(c.problemType);
+      const id = getDeptId(c.problemType, c.department);
       map[id].push(c);
     }
 

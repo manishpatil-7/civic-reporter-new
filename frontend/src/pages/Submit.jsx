@@ -17,7 +17,13 @@ import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import useUserLocation from '../hooks/useLocation';
 import exifr from 'exifr';
-import { getDepartment } from '../utils/departments';
+import {
+  DEPARTMENTS,
+  getDepartment,
+  getDefaultProblemTypeForDepartment,
+  isPresetProblemType,
+  buildLiveFormalLetter,
+} from '../utils/departments';
 import { GoogleMap } from '@react-google-maps/api';
 import { useCivicGoogleMaps } from '../config/googleMaps';
 import AdvancedMarker from '../components/AdvancedMarker';
@@ -101,6 +107,24 @@ const Submit = () => {
   const [selectedLanguage, setSelectedLanguage] = useState(language || 'en');
   const [translatedLetter, setTranslatedLetter] = useState('');
   const [translating, setTranslating] = useState(false);
+  const [letterManuallyEdited, setLetterManuallyEdited] = useState(false);
+  const [translationStale, setTranslationStale] = useState(false);
+
+  // Compose updated letter using current live state
+  const composeLetterForState = useCallback(
+    ({ problemType, severity, department, nextAuthority = authorityInfo }) =>
+      buildLiveFormalLetter({
+        userName: userData?.name || 'Concerned Citizen',
+        locationAddress: nextAuthority?.displayAddress || location.address || '',
+        authorityInfo: nextAuthority,
+        problemType,
+        department,
+        severity,
+        detectionCount: aiData?.detectionCount || 1,
+        detectedDefects: aiData?.detectedDefects || [],
+      }),
+    [authorityInfo, userData?.name, location.address, aiData]
+  );
 
   // Handle language translation
   const handleTranslate = useCallback(async (langCode, optionalText = null) => {
@@ -108,6 +132,7 @@ const Submit = () => {
     setSelectedLanguage(langCode);
     if (langCode === 'en') {
       setTranslatedLetter('');
+      setTranslationStale(false);
       return;
     }
     const letterToTranslate = optionalText || formData.formalLetter;
@@ -118,6 +143,7 @@ const Submit = () => {
       const res = await translateLetter(letterToTranslate, langCode);
       if (res?.data?.translatedText) {
         setTranslatedLetter(res.data.translatedText);
+        setTranslationStale(false);
       }
     } catch (err) {
       console.error('Translation failed:', err);
@@ -205,6 +231,23 @@ const Submit = () => {
       }
       setAuthorityInfo(data);
       setAuthorityOverride(data.authorityType);
+      setFormData((prev) => {
+        if (letterManuallyEdited || !prev.formalLetter) return prev;
+        if (selectedLanguage !== 'en') setTranslationStale(true);
+        return {
+          ...prev,
+          formalLetter: buildLiveFormalLetter({
+            userName: userData?.name || 'Concerned Citizen',
+            locationAddress: data?.displayAddress || location.address || '',
+            authorityInfo: data,
+            problemType: prev.problemType,
+            department: prev.department,
+            severity: prev.severity,
+            detectionCount: aiData?.detectionCount || 1,
+            detectedDefects: aiData?.detectedDefects || [],
+          }),
+        };
+      });
     } catch (err) {
       console.error('Authority detection failed:', err);
     } finally {
@@ -261,6 +304,18 @@ const Submit = () => {
       updatedInfo.letterHeader = letterHeader;
       
       setAuthorityInfo(updatedInfo);
+      if (!letterManuallyEdited) {
+        if (selectedLanguage !== 'en') setTranslationStale(true);
+        setFormData((prev) => ({
+          ...prev,
+          formalLetter: composeLetterForState({
+            problemType: prev.problemType,
+            severity: prev.severity,
+            department: prev.department,
+            nextAuthority: updatedInfo,
+          }),
+        }));
+      }
     }
   };
 
@@ -411,15 +466,24 @@ const Submit = () => {
       }
       setImageValidation(data.imageValidation);
 
+      setLetterManuallyEdited(false);
+      setTranslationStale(false);
       // Show toast if AI returned a fallback response (API quota/key issue)
       if (data.aiFallback) {
+        const initDept = getDepartment(data.problemType || 'other');
         toast('⚠️ AI analysis temporarily unavailable. A template complaint has been generated: please review and edit.', { icon: '🤖', duration: 6000 });
         setFormData({
           problemType: data.problemType || 'other',
           severity: data.severity || 'Medium',
-          formalLetter: data.formalLetter || '',
+          formalLetter:
+            data.formalLetter ||
+            composeLetterForState({
+              problemType: data.problemType || 'other',
+              severity: data.severity || 'Medium',
+              department: initDept,
+            }),
           description: data.description || 'AI unavailable: please describe the issue manually',
-          department: getDepartment(data.problemType || 'other'),
+          department: initDept,
         });
       } else if (
         data.problemType === "None" ||
@@ -497,21 +561,83 @@ const Submit = () => {
 
   const handleManualContinue = () => {
     setAnalysisError(null);
+    setLetterManuallyEdited(false);
+    setTranslationStale(false);
     setAiData((prev) => prev || { aiFallback: true, confidence: 0 });
-    setFormData((prev) => ({
-      problemType: prev.problemType || '',
-      severity: prev.severity || 'Medium',
-      description: prev.description || '',
-      department: prev.department || 'General Municipal Department',
-      formalLetter:
-        prev.formalLetter ||
-        `To,\n${authorityInfo?.authorityTitle || 'The Concerned Civic Officer'},\n${authorityInfo?.authorityBody || 'Municipal Authority'}\n\nSubject: Urgent civic complaint regarding public infrastructure\n\nRespected Sir/Madam,\n\nI am writing to report a civic issue observed at ${authorityInfo?.displayAddress || location.address || 'the pinned location'}. Kindly inspect the attached evidence and arrange prompt remediation.\n\nThank you,\n${userData?.name || 'Concerned Citizen'}`,
-    }));
+    setFormData((prev) => {
+      const nextDept = prev.department || getDepartment(prev.problemType) || 'General Municipal Department';
+      return {
+        problemType: prev.problemType || '',
+        severity: prev.severity || 'Medium',
+        description: prev.description || '',
+        department: nextDept,
+        formalLetter:
+          prev.formalLetter ||
+          composeLetterForState({
+            problemType: prev.problemType || 'Civic Infrastructure Issue',
+            severity: prev.severity || 'Medium',
+            department: nextDept,
+          }),
+      };
+    });
     setStep(3);
   };
 
   const handleProblemTypeChange = (value) => {
-    setFormData({ ...formData, problemType: value, department: getDepartment(value) });
+    const nextDept = getDepartment(value);
+    if (!letterManuallyEdited && selectedLanguage !== 'en') setTranslationStale(true);
+    setFormData((prev) => ({
+      ...prev,
+      problemType: value,
+      department: nextDept,
+      formalLetter: letterManuallyEdited
+        ? prev.formalLetter
+        : composeLetterForState({
+            problemType: value,
+            severity: prev.severity,
+            department: nextDept,
+          }),
+    }));
+  };
+
+  const handleSeverityChange = (nextSeverity) => {
+    if (!letterManuallyEdited && selectedLanguage !== 'en') setTranslationStale(true);
+    setFormData((prev) => ({
+      ...prev,
+      severity: nextSeverity,
+      formalLetter: letterManuallyEdited
+        ? prev.formalLetter
+        : composeLetterForState({
+            problemType: prev.problemType,
+            severity: nextSeverity,
+            department: prev.department,
+          }),
+    }));
+  };
+
+  const handleDepartmentChange = (nextDept) => {
+    if (!letterManuallyEdited && selectedLanguage !== 'en') setTranslationStale(true);
+    setFormData((prev) => {
+      const shouldSyncProblemType =
+        isPresetProblemType(prev.problemType) &&
+        getDepartment(prev.problemType) !== nextDept;
+      const nextProblemType = shouldSyncProblemType
+        ? getDefaultProblemTypeForDepartment(nextDept)
+        : prev.problemType;
+
+      return {
+        ...prev,
+        department: nextDept,
+        problemType: nextProblemType,
+        formalLetter: letterManuallyEdited
+          ? prev.formalLetter
+          : composeLetterForState({
+              problemType: nextProblemType,
+              severity: prev.severity,
+              department: nextDept,
+            }),
+      };
+    });
   };
 
   const onMarkerDragEnd = useCallback((e) => {
@@ -545,6 +671,7 @@ const Submit = () => {
 
       const dataToSubmit = {
         ...formData,
+        priority: formData.severity === 'High' ? 30 : formData.severity === 'Low' ? 10 : 20,
         imageUrl: resolvedImageUrl || preview,
         userId: userData?.uid || '',
         userName: userData?.name || 'Anonymous',
@@ -796,6 +923,7 @@ const Submit = () => {
 
         <div style={{ marginTop: '30px', borderTop: '1px solid #ddd', paddingTop: '15px', fontSize: '10px', color: '#999' }}>
           <p>Date: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+          <p>Issue: {formData.problemType || 'Civic Issue'} | Severity: {formData.severity || 'Medium'} | Department: {formData.department || 'General Municipal Department'}</p>
           {authorityInfo && <p>Authority: {authorityInfo.authorityBody}</p>}
           <p>Location: {authorityInfo?.displayAddress || location.address || 'Not specified'}</p>
           <p>Generated by Smart Civic Reporter</p>
@@ -1003,22 +1131,45 @@ const Submit = () => {
                 </div>
 
                 {aiData && (
-                  <div className="p-3.5 rounded-xl border bg-gray-50 border-gray-200 flex flex-col">
-                    <div className="flex justify-between items-center mb-1.5">
-                      <span className="text-[11px] text-gray-500 font-bold tracking-wide uppercase">
-                        Confidence Score
-                      </span>
-                      <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
-                        {Math.round((aiData.confidence || 0) * 100)}%
-                      </span>
+                  <div className="space-y-2.5">
+                    <div className="p-3.5 rounded-xl border bg-gray-50 border-gray-200 flex flex-col">
+                      <div className="flex justify-between items-center mb-1.5">
+                        <span className="text-[11px] text-gray-500 font-bold tracking-wide uppercase">
+                          Confidence Score
+                        </span>
+                        <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
+                          {Math.round((aiData.confidence || 0) * 100)}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.round((aiData.confidence || 0) * 100)}%` }}
+                          transition={{ duration: 0.35, ease: CIVIC_EASE }}
+                          className="h-full bg-emerald-600 rounded-full"
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.round((aiData.confidence || 0) * 100)}%` }}
-                        transition={{ duration: 0.35, ease: CIVIC_EASE }}
-                        className="h-full bg-emerald-600 rounded-full"
-                      />
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 capitalize">
+                        {formData.problemType || 'Unclassified Issue'}
+                      </span>
+                      <span
+                        className={`tag ${
+                          formData.severity === 'High'
+                            ? 'tag-high'
+                            : formData.severity === 'Low'
+                              ? 'tag-low'
+                              : 'tag-medium'
+                        }`}
+                      >
+                        {formData.severity || 'Medium'} Severity
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                        <Building2 className="w-3 h-3 text-emerald-700 shrink-0" />
+                        <span>{formData.department || 'General Municipal Department'}</span>
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1188,9 +1339,10 @@ const Submit = () => {
                       {t('submit.severity')}
                     </label>
                     <select
+                      aria-label="Issue severity"
                       className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
                       value={formData.severity}
-                      onChange={(e) => setFormData({ ...formData, severity: e.target.value })}
+                      onChange={(e) => handleSeverityChange(e.target.value)}
                     >
                       <option value="Low">Low - Not Urgent</option>
                       <option value="Medium">Medium - Needs Attention</option>
@@ -1204,12 +1356,22 @@ const Submit = () => {
                     <Building2 className="w-4 h-4 text-emerald-600" />
                     <span>{t('submit.department')}</span>
                   </label>
-                  <input
-                    type="text"
-                    className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  />
+                  <select
+                    aria-label="Suggested municipal department"
+                    className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-white"
+                    value={formData.department || 'General Municipal Department'}
+                    onChange={(e) => handleDepartmentChange(e.target.value)}
+                  >
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept.value} value={dept.value}>
+                        {dept.label}
+                      </option>
+                    ))}
+                    {formData.department &&
+                      !DEPARTMENTS.some((d) => d.value === formData.department) && (
+                        <option value={formData.department}>{formData.department}</option>
+                      )}
+                  </select>
                 </div>
               </div>
 
@@ -1233,12 +1395,37 @@ const Submit = () => {
                 {/* English Letter */}
                 <div className="bg-gray-50 text-gray-900 p-4 sm:p-5 rounded-xl border border-gray-200 relative overflow-hidden">
                   <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
-                  <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider mb-2">
-                    English Document
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                      English Document
+                    </p>
+                    {letterManuallyEdited && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLetterManuallyEdited(false);
+                          if (selectedLanguage !== 'en') setTranslationStale(true);
+                          setFormData((prev) => ({
+                            ...prev,
+                            formalLetter: composeLetterForState({
+                              problemType: prev.problemType,
+                              severity: prev.severity,
+                              department: prev.department,
+                            }),
+                          }));
+                        }}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Sync with fields
+                      </button>
+                    )}
+                  </div>
                   <textarea
                     value={formData.formalLetter || ''}
-                    onChange={(e) => setFormData({ ...formData, formalLetter: e.target.value })}
+                    onChange={(e) => {
+                      setLetterManuallyEdited(true);
+                      setFormData({ ...formData, formalLetter: e.target.value });
+                    }}
                     rows="9"
                     className="w-full bg-transparent border-none text-sm font-serif text-gray-900 resize-y leading-relaxed focus:outline-none"
                   />
@@ -1279,9 +1466,16 @@ const Submit = () => {
                       <div className="bg-[#fdfdfd] text-gray-800 p-4 sm:p-5 rounded-xl border border-gray-200 relative overflow-hidden">
                         <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                          <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                            {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} Document
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                              {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} Document
+                            </p>
+                            {translationStale && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                Letter updated
+                              </span>
+                            )}
+                          </div>
                           <button
                             type="button"
                             disabled={translating}
