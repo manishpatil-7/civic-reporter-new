@@ -37,6 +37,7 @@ Thumbs.db
 
 # Temporary screenshots, test images, and XML dumps
 *.png
+!frontend/public/*.png
 *.jpg
 *.xml
 backend/models/*.pt
