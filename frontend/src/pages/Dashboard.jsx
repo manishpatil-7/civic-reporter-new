@@ -3,6 +3,8 @@ import { motion, useInView, animate, AnimatePresence } from 'framer-motion';
 import { GoogleMap, InfoWindowF } from '@react-google-maps/api';
 import { useCivicGoogleMaps } from '../config/googleMaps';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from '../context/LanguageContext';
+import { getLocalizedProblemType, getLocalizedStatus, getLocalizedSeverity } from '../utils/departments';
 import AdvancedMarker from '../components/AdvancedMarker';
 import FallbackOsmMap from '../components/FallbackOsmMap';
 import { getComplaints } from '../services/api';
@@ -33,6 +35,8 @@ const defaultCenter = { lat: 20.5937, lng: 78.9629 };
 const DEPT_CONFIG = [
   {
     id: 'road',
+    labelKey: 'dashboard.roadsDept',
+    shortKey: 'dashboard.roadsShort',
     label: 'Road & Infrastructure',
     shortLabel: 'Roads',
     icon: Construction,
@@ -43,6 +47,8 @@ const DEPT_CONFIG = [
   },
   {
     id: 'sanitation',
+    labelKey: 'dashboard.sanitationDept',
+    shortKey: 'dashboard.sanitationShort',
     label: 'Sanitation & Waste',
     shortLabel: 'Sanitation',
     icon: Trash2,
@@ -53,6 +59,8 @@ const DEPT_CONFIG = [
   },
   {
     id: 'electricity',
+    labelKey: 'dashboard.electricityDept',
+    shortKey: 'dashboard.electricityShort',
     label: 'Electricity & Lighting',
     shortLabel: 'Electricity',
     icon: Lightbulb,
@@ -63,6 +71,8 @@ const DEPT_CONFIG = [
   },
   {
     id: 'water',
+    labelKey: 'dashboard.waterDept',
+    shortKey: 'dashboard.waterShort',
     label: 'Water & Drainage',
     shortLabel: 'Water',
     icon: Droplets,
@@ -73,6 +83,8 @@ const DEPT_CONFIG = [
   },
   {
     id: 'general',
+    labelKey: 'dashboard.generalDept',
+    shortKey: 'dashboard.generalShort',
     label: 'General Issues',
     shortLabel: 'General',
     icon: AlertTriangle,
@@ -137,7 +149,7 @@ const KpiCard = ({ value, label, icon: Icon }) => (
 );
 
 /* ── Department Section ─────────────────────────────────────── */
-const DeptSection = ({ dept, complaints }) => {
+const DeptSection = ({ dept, complaints, t }) => {
   const cfg = DEPT_CONFIG.find((d) => d.id === dept) || DEPT_CONFIG[DEPT_CONFIG.length - 1];
   const Icon = cfg.icon;
 
@@ -162,14 +174,14 @@ const DeptSection = ({ dept, complaints }) => {
         </div>
         <div className="flex-1 min-w-0">
           <h2 className="font-display text-sm sm:text-base font-bold tracking-tight text-[var(--color-text)] truncate">
-            {cfg.label}
+            {t(cfg.labelKey, cfg.label)}
           </h2>
         </div>
         <span
           className="text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums shrink-0"
           style={{ background: cfg.bg, color: cfg.accent, border: `1px solid ${cfg.border}` }}
         >
-          {complaints.length} issue{complaints.length !== 1 ? 's' : ''}
+          {complaints.length} {complaints.length === 1 ? t('dashboard.issueUnit', 'issue') : t('dashboard.issuesUnit', 'issues')}
         </span>
       </div>
 
@@ -186,6 +198,7 @@ const DeptSection = ({ dept, complaints }) => {
 /* ── Main Dashboard ─────────────────────────────────────────── */
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDept = searchParams.get('dept');
 
@@ -313,17 +326,17 @@ const Dashboard = () => {
             <div className="flex items-center gap-2 mb-1">
               <span className="w-2 h-2 rounded-full bg-emerald-600" />
               <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                Live Data · Real-time updates
+                {t('dashboard.liveBadge', 'Live Data · Real-time updates')}
               </span>
             </div>
             <h1
               className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
               style={{ fontSize: 'var(--text-h1)' }}
             >
-              City Dashboard
+              {t('dashboard.title', 'City Dashboard')}
             </h1>
             <p className="text-sm mt-1 text-[var(--color-text-muted)]">
-              Live civic complaints grouped by municipal department and severity.
+              {t('dashboard.subtitle', 'Live civic complaints grouped by municipal department and severity.')}
             </p>
           </div>
 
@@ -334,7 +347,7 @@ const Dashboard = () => {
             className="civic-btn self-start sm:self-auto inline-flex items-center gap-2 min-h-[38px] px-3.5 py-2 rounded-lg border border-[var(--color-border)] bg-white hover:border-[var(--color-brand-600)] text-xs font-semibold text-[var(--color-text)] shadow-xs disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[var(--color-brand-700)] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'Refreshing...' : 'Refresh Data'}</span>
+            <span>{refreshing ? t('dashboard.refreshing', 'Refreshing...') : t('dashboard.refresh', 'Refresh Data')}</span>
           </button>
         </div>
 
@@ -348,10 +361,10 @@ const Dashboard = () => {
             animate="animate"
             className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6"
           >
-            <KpiCard value={complaints.length} label="Total Issues" icon={Layers} />
-            <KpiCard value={resolvedCount}      label="Resolved"     icon={CheckCircle2} />
-            <KpiCard value={pendingCount}       label="Pending"      icon={Clock} />
-            <KpiCard value={inProgressCount}    label="In Progress"  icon={Zap} />
+            <KpiCard value={complaints.length} label={t('dashboard.totalIssues', 'Total Issues')} icon={Layers} />
+            <KpiCard value={resolvedCount}      label={t('dashboard.resolved', 'Resolved')}     icon={CheckCircle2} />
+            <KpiCard value={pendingCount}       label={t('dashboard.pending', 'Pending')}      icon={Clock} />
+            <KpiCard value={inProgressCount}    label={t('dashboard.inProgress', 'In Progress')}  icon={Zap} />
           </motion.div>
         )}
 
@@ -367,7 +380,10 @@ const Dashboard = () => {
             >
               <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--color-danger)]" />
               <p className="text-xs sm:text-sm font-semibold text-[var(--color-danger)]">
-                {highPriorityCount} high-priority issue{highPriorityCount > 1 ? 's' : ''} require immediate attention
+                {highPriorityCount}{' '}
+                {highPriorityCount === 1
+                  ? t('dashboard.highPrioritySingular', 'high-priority issue requires immediate attention')
+                  : t('dashboard.highPriorityPlural', 'high-priority issues require immediate attention')}
               </p>
             </motion.div>
           )}
@@ -376,8 +392,8 @@ const Dashboard = () => {
         {/* ── MOBILE VIEW SWITCHER (< lg) ───────────────────────── */}
         <div className="flex lg:hidden p-1 rounded-xl border border-[var(--color-border)] bg-white mb-5 shadow-xs">
           {[
-            { id: 'feed', label: `Issues (${filteredComplaints.length})`, icon: LayoutGrid },
-            { id: 'map',  label: 'Heatmap View', icon: MapIcon },
+            { id: 'feed', label: `${t('dashboard.issuesCountPrefix', 'Issues')} (${filteredComplaints.length})`, icon: LayoutGrid },
+            { id: 'map',  label: t('dashboard.heatmapView', 'Heatmap View'), icon: MapIcon },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = mobileView === tab.id;
@@ -420,13 +436,13 @@ const Dashboard = () => {
                   <div className="flex items-center gap-2 min-w-0">
                     <MapIcon className="w-4 h-4 text-[var(--color-brand-700)] shrink-0" />
                     <span className="font-display text-sm font-bold text-[var(--color-text)] truncate">
-                      Issue Heatmap
+                      {t('dashboard.issueHeatmap', 'Issue Heatmap')}
                     </span>
                   </div>
                   <div className="flex items-center gap-2.5 text-[11px] font-medium text-[var(--color-text-subtle)] shrink-0">
-                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Done</span>
-                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />Med</span>
-                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" />High</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />{t('dashboard.done', 'Done')}</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />{t('dashboard.med', 'Med')}</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" />{t('dashboard.high', 'High')}</span>
                   </div>
                 </div>
 
@@ -457,7 +473,7 @@ const Dashboard = () => {
                         <div className="absolute top-3 left-3 right-12 max-w-[230px] rounded-xl bg-white/95 backdrop-blur-xs border border-gray-200 shadow-lg p-3 font-sans">
                           <div className="flex items-start justify-between gap-2">
                             <p className="font-bold text-gray-900 text-xs capitalize m-0 truncate">
-                              {selectedMarker.problemType}
+                              {getLocalizedProblemType(selectedMarker.problemType, t)}
                             </p>
                             <button
                               type="button"
@@ -469,14 +485,14 @@ const Dashboard = () => {
                             </button>
                           </div>
                           <p className="text-[11px] text-gray-500 mt-0.5 mb-2">
-                            {selectedMarker.severity} · {selectedMarker.status}
+                            {getLocalizedSeverity(selectedMarker.severity, t)} · {getLocalizedStatus(selectedMarker.status, t)}
                           </p>
                           <button
                             type="button"
                             onClick={() => navigate(`/details/${selectedMarker.id || selectedMarker._id}`)}
                             className="text-[11px] font-semibold text-emerald-700 hover:underline"
                           >
-                            Open case dossier →
+                            {t('dashboard.openCase', 'Open case dossier →')}
                           </button>
                         </div>
                       )}
@@ -530,17 +546,17 @@ const Dashboard = () => {
                         >
                           <div className="p-1.5 font-sans min-w-[165px]">
                             <p className="font-bold text-gray-900 text-xs capitalize m-0">
-                              {selectedMarker.problemType}
+                              {getLocalizedProblemType(selectedMarker.problemType, t)}
                             </p>
                             <p className="text-[11px] text-gray-500 mt-0.5 mb-2">
-                              {selectedMarker.severity} · {selectedMarker.status}
+                              {getLocalizedSeverity(selectedMarker.severity, t)} · {getLocalizedStatus(selectedMarker.status, t)}
                             </p>
                             <button
                               type="button"
                               onClick={() => navigate(`/details/${selectedMarker.id || selectedMarker._id}`)}
                               className="text-[11px] font-semibold text-emerald-700 hover:underline"
                             >
-                              Open case dossier →
+                              {t('dashboard.openCase', 'Open case dossier →')}
                             </button>
                           </div>
                         </InfoWindowF>
@@ -553,7 +569,7 @@ const Dashboard = () => {
                 {activeDepts.length > 0 && (
                   <div className="p-3 space-y-1 border-t border-[var(--color-border)]">
                     <p className="text-[10px] font-bold uppercase tracking-wider px-2 pb-1 text-[var(--color-text-subtle)]">
-                      Active Departments
+                      {t('dashboard.activeDepts', 'Active Departments')}
                     </p>
                     {activeDepts.map((dept) => {
                       const Icon = dept.icon;
@@ -574,7 +590,7 @@ const Dashboard = () => {
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: dept.accent }} />
                           <span className="text-xs font-medium flex-1 text-[var(--color-text)] truncate">
-                            {dept.label}
+                            {t(dept.labelKey, dept.label)}
                           </span>
                           <span className="text-[11px] font-bold tabular-nums shrink-0" style={{ color: dept.accent }}>
                             {(grouped[dept.id] || []).length}
@@ -610,7 +626,7 @@ const Dashboard = () => {
                   }}
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>All Departments</span>
+                  <span>{t('dashboard.allDepts', 'All Departments')}</span>
                 </button>
                 {activeDepts.map((dept) => {
                   const Icon = dept.icon;
@@ -628,7 +644,7 @@ const Dashboard = () => {
                       }}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{dept.shortLabel}</span>
+                      <span>{t(dept.shortKey, dept.shortLabel)}</span>
                     </button>
                   );
                 })}
@@ -649,7 +665,7 @@ const Dashboard = () => {
                           : 'text-[var(--color-text-muted)] hover:bg-gray-100'
                       }`}
                     >
-                      {sev}
+                      {getLocalizedSeverity(sev, t)}
                     </button>
                   );
                 })}
@@ -667,9 +683,9 @@ const Dashboard = () => {
               displayedLength(grouped[activeDept]) === 0 ? (
                 <EmptyState
                   icon={CheckCircle2}
-                  heading="No matching issues"
-                  message="No complaints match the current department and severity filter."
-                  ctaText="Reset filters"
+                  heading={t('dashboard.noMatchingTitle', 'No matching issues')}
+                  message={t('dashboard.noMatchingMsg', 'No complaints match the current department and severity filter.')}
+                  ctaText={t('dashboard.resetFilters', 'Reset filters')}
                   ctaAction={() => {
                     handleSelectDept('all');
                     setSeverityFilter('All');
@@ -681,19 +697,24 @@ const Dashboard = () => {
                     key={`${activeDept}-${severityFilter}`}
                     dept={activeDept}
                     complaints={grouped[activeDept] || []}
+                    t={t}
                   />
                 </AnimatePresence>
               )
             ) : activeDepts.length === 0 ? (
               <EmptyState
                 icon={CheckCircle2}
-                heading={severityFilter === 'All' ? 'No issues reported' : `No ${severityFilter} severity issues`}
+                heading={
+                  severityFilter === 'All'
+                    ? t('dashboard.noIssuesTitle', 'No issues reported')
+                    : `${t('dashboard.noSevIssuesPrefix', 'No')} ${getLocalizedSeverity(severityFilter, t)} ${t('dashboard.noSevIssuesSuffix', 'severity issues')}`
+                }
                 message={
                   severityFilter === 'All'
-                    ? 'The city is clean! No complaints have been submitted yet.'
-                    : 'Try selecting a different severity filter or reset all filters.'
+                    ? t('dashboard.noIssuesMsg', 'The city is clean! No complaints have been submitted yet.')
+                    : t('dashboard.noSevIssuesMsg', 'Try selecting a different severity filter or reset all filters.')
                 }
-                ctaText={severityFilter !== 'All' ? 'Show all severities' : undefined}
+                ctaText={severityFilter !== 'All' ? t('dashboard.showAllSev', 'Show all severities') : undefined}
                 ctaAction={severityFilter !== 'All' ? () => setSeverityFilter('All') : undefined}
               />
             ) : (
@@ -704,6 +725,7 @@ const Dashboard = () => {
                       key={dept.id}
                       dept={dept.id}
                       complaints={grouped[dept.id]}
+                      t={t}
                     />
                   ))}
                 </div>

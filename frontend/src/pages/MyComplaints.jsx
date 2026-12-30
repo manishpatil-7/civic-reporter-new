@@ -2,7 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../context/LanguageContext';
 import { getComplaintsByUser } from '../services/api';
+import { getLocalizedStatus } from '../utils/departments';
 import ComplaintCard from '../components/ComplaintCard';
 import EmptyState from '../components/EmptyState';
 import {
@@ -23,6 +25,7 @@ const STATUS_TABS = ['All', 'Pending', 'In Progress', 'Resolved'];
 
 const MyComplaints = () => {
   const { user, userData } = useAuth();
+  const { t } = useTranslation();
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -38,7 +41,7 @@ const MyComplaints = () => {
         if (active) setComplaints(Array.isArray(res.data) ? res.data : []);
       } catch (err) {
         console.error('Error fetching my complaints:', err);
-        if (active) setError('Failed to load your complaints. Please try again.');
+        if (active) setError(t('myComplaints.loadError', 'Failed to load your complaints. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }
@@ -78,16 +81,19 @@ const MyComplaints = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pt-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-brand-600)] mb-1">
-              Citizen Grievance Registry
+              {t('myComplaints.registryLabel', 'Citizen Grievance Registry')}
             </p>
             <h1
               className="font-display font-bold tracking-[-0.02em] text-[var(--color-text)]"
               style={{ fontSize: 'var(--text-h1)' }}
             >
-              My Complaints
+              {t('myComplaints.title', 'My Complaints')}
             </h1>
             <p className="text-sm mt-1 text-[var(--color-text-muted)]">
-              Track issues reported by {userData?.name || 'your account'}.
+              {t('myComplaints.subtitle', 'Track issues reported by {name}.').replace(
+                '{name}',
+                userData?.name || t('myComplaints.yourAccount', 'your account')
+              )}
             </p>
           </div>
 
@@ -96,7 +102,7 @@ const MyComplaints = () => {
             className="civic-btn self-start sm:self-auto inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] text-white text-xs sm:text-sm font-semibold shadow-xs"
           >
             <PlusCircle className="w-4 h-4 shrink-0" />
-            <span>Report New Issue</span>
+            <span>{t('myComplaints.reportNew', 'Report New Issue')}</span>
           </Link>
         </div>
 
@@ -111,10 +117,10 @@ const MyComplaints = () => {
             className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6"
           >
             {[
-              { label: 'Total Filed', value: totalCount,    color: 'var(--color-text)' },
-              { label: 'Pending',     value: pendingCount,  color: 'var(--color-warning)' },
-              { label: 'In Progress', value: progressCount, color: 'var(--color-info)' },
-              { label: 'Resolved',    value: resolvedCount, color: 'var(--color-success)' },
+              { label: t('myComplaints.totalFiled', 'Total Filed'), value: totalCount,    color: 'var(--color-text)' },
+              { label: t('statuses.pending', 'Pending'),            value: pendingCount,  color: 'var(--color-warning)' },
+              { label: t('statuses.inProgress', 'In Progress'),     value: progressCount, color: 'var(--color-info)' },
+              { label: t('statuses.resolved', 'Resolved'),          value: resolvedCount, color: 'var(--color-success)' },
             ].map((s) => (
               <motion.div
                 key={s.label}
@@ -137,9 +143,9 @@ const MyComplaints = () => {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-subtle)] pointer-events-none" />
               <input
                 type="text"
-                aria-label="Search complaints by ID, category, or address"
+                aria-label={t('myComplaints.searchPlaceholder', 'Search complaints')}
                 className="civic-input w-full pl-9 pr-3 py-2 text-sm rounded-lg"
-                placeholder="Search by case ID, issue type, or location..."
+                placeholder={t('myComplaints.searchPlaceholder', 'Search by case ID, issue type, or location...')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -166,7 +172,7 @@ const MyComplaints = () => {
                         className="absolute inset-0 rounded-lg bg-[var(--color-brand-700)]"
                       />
                     )}
-                    <span className="relative z-10">{status}</span>
+                    <span className="relative z-10">{getLocalizedStatus(status, t)}</span>
                   </button>
                 );
               })}
@@ -190,21 +196,26 @@ const MyComplaints = () => {
         ) : complaints.length === 0 ? (
           <EmptyState
             icon={Inbox}
-            heading="No complaints yet"
-            message="You haven't reported any civic issues yet. File your first complaint to track progress."
-            ctaText="Report Issue"
+            heading={t('myComplaints.emptyTitle', 'No complaints yet')}
+            message={t('myComplaints.emptyMsg', "You haven't reported any civic issues yet. File your first complaint to track progress.")}
+            ctaText={t('myComplaints.emptyCta', 'Report Issue')}
             ctaHref="/submit"
           />
         ) : filteredComplaints.length === 0 ? (
           <EmptyState
             icon={SearchX}
-            heading="No matches found"
+            heading={t('myComplaints.noMatchTitle', 'No matches found')}
             message={
               searchTerm
-                ? `No complaints match "${searchTerm}" under the ${statusFilter} filter.`
-                : `You have no complaints marked "${statusFilter}".`
+                ? t('myComplaints.noMatchSearch', 'No complaints match "{query}" under the {status} filter.')
+                    .replace('{query}', searchTerm)
+                    .replace('{status}', getLocalizedStatus(statusFilter, t))
+                : t('myComplaints.noMatchStatus', 'You have no complaints marked "{status}".').replace(
+                    '{status}',
+                    getLocalizedStatus(statusFilter, t)
+                  )
             }
-            ctaText="Clear filters"
+            ctaText={t('myComplaints.clearFilters', 'Clear filters')}
             ctaAction={() => {
               setSearchTerm('');
               setStatusFilter('All');

@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { getComplaints } from '../services/api';
+import { getLocalizedProblemType, getLocalizedStatus, getLocalizedAuthorityBody } from '../utils/departments';
 import { SkeletonBlock } from '../components/Skeletons';
 import {
   pageTransition,
@@ -191,7 +192,7 @@ const Home = () => {
                     className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-[var(--color-success-soft)] text-[var(--color-success)] hover:bg-emerald-100 transition-colors duration-150"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    Live Registry
+                    {t('home.liveRegistry', 'Live Registry')}
                   </Link>
                 </div>
 
@@ -206,9 +207,9 @@ const Home = () => {
                     ))
                   ) : (
                     [
-                      { label: 'Reported', value: previewData.total },
-                      { label: 'Resolved', value: previewData.resolved },
-                      { label: 'Active',   value: previewData.pending },
+                      { label: t('home.reported', 'Reported'), value: previewData.total },
+                      { label: t('home.resolved', 'Resolved'), value: previewData.resolved },
+                      { label: t('home.active', 'Active'),   value: previewData.pending },
                     ].map((s) => (
                       <div key={s.label} className="rounded-xl p-3 text-center bg-[var(--color-surface-muted)] border border-gray-100">
                         <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[var(--color-text)]">
@@ -261,10 +262,10 @@ const Home = () => {
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] truncate capitalize">
-                              {c.problemType || 'Civic Issue'}
+                              {getLocalizedProblemType(c.problemType, t) || c.problemType || t('submit.unclassified', 'Civic Issue')}
                             </div>
                             <div className="text-[11px] mt-0.5 text-[var(--color-text-muted)] truncate">
-                              {c.authorityBody || c.locationAddress || 'Routed to local authority'}
+                              {getLocalizedAuthorityBody(c.authorityBody, t) || c.locationAddress || t('home.routedDefault', 'Routed to local authority')}
                             </div>
                           </div>
                           <span
@@ -276,7 +277,7 @@ const Home = () => {
                                   : 'tag-pending'
                             }`}
                           >
-                            {c.status || 'Pending'}
+                            {getLocalizedStatus(c.status || 'Pending', t)}
                           </span>
                         </button>
                       );
@@ -284,19 +285,19 @@ const Home = () => {
                   ) : (
                     <div className="rounded-xl p-4 text-center border border-dashed border-[var(--color-border)] bg-[var(--color-canvas)]">
                       <p className="text-xs font-medium text-[var(--color-text-muted)]">
-                        Connect to the live dashboard to browse municipal reports across wards.
+                        {t('home.connectFeed', 'Connect to the live dashboard to browse municipal reports across wards.')}
                       </p>
                     </div>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--color-text-subtle)]">
-                  <span>Real-time municipal issue feed</span>
+                  <span>{t('home.liveFeed', 'Real-time municipal issue feed')}</span>
                   <Link
                     to="/dashboard"
                     className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-700)] hover:underline"
                   >
-                    Explore feed <ChevronRight className="w-3 h-3" />
+                    {t('home.exploreFeed', 'Explore feed')} <ChevronRight className="w-3 h-3" />
                   </Link>
                 </div>
               </div>
@@ -310,7 +311,7 @@ const Home = () => {
         <div className="civic-container">
           <div className="mb-8 sm:mb-10 max-w-xl">
             <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
-              {t('howItWorks.badge', 'How It Works')}
+              {t('home.howBadge', 'How It Works')}
             </p>
             <h2
               className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
@@ -355,7 +356,7 @@ const Home = () => {
         <div className="civic-container">
           <div className="mb-8 max-w-xl">
             <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
-              {t('categories.badge', 'Infrastructure Scope')}
+              {t('home.scopeBadge', 'Infrastructure Scope')}
             </p>
             <h2
               className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
@@ -397,7 +398,7 @@ const Home = () => {
         <div className="civic-container">
           <div className="mb-8 max-w-xl">
             <p className="text-xs font-bold uppercase tracking-widest mb-1.5 text-[var(--color-brand-600)]">
-              {t('features.badge', 'Platform Capabilities')}
+              {t('home.capabilitiesBadge', 'Platform Capabilities')}
             </p>
             <h2
               className="font-display font-bold mb-2 text-[var(--color-text)] tracking-[-0.02em]"
@@ -459,13 +460,13 @@ const Home = () => {
             </motion.button>
             {!user && (
               <p className="mt-4 text-xs text-white/60">
-                Free account required.{' '}
+                {t('home.freeAccount', 'Free account required.')}{' '}
                 <button
                   type="button"
                   onClick={() => navigate('/login')}
                   className="text-white hover:underline font-semibold"
                 >
-                  Already have one? Sign in
+                  {t('home.signInPrompt', 'Already have one? Sign in')}
                 </button>
               </p>
             )}

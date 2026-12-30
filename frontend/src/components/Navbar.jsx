@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { getNotifications, markNotificationAsRead } from '../services/api';
+import { formatLocalizedNotification } from '../utils/departments';
 import { NotificationListSkeleton } from './Skeletons';
 import { CIVIC_EASE, TIMINGS, dropdownMotion } from '../utils/motion';
 import toast from 'react-hot-toast';
@@ -160,10 +161,10 @@ const Navbar = () => {
       className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden z-50 origin-top-right"
     >
       <div className="px-4 py-3 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-        <h3 className="font-semibold text-sm text-gray-900">Notifications</h3>
+        <h3 className="font-semibold text-sm text-gray-900">{t('notifications.title', 'Notifications')}</h3>
         {unreadCount > 0 && (
           <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-            {unreadCount} new
+            {unreadCount} {t('notifications.newSuffix', 'new')}
           </span>
         )}
       </div>
@@ -172,7 +173,7 @@ const Navbar = () => {
           <NotificationListSkeleton count={3} />
         ) : notifications.length === 0 ? (
           <div className="p-6 text-center text-sm text-gray-400">
-            No notifications yet
+            {t('notifications.empty', 'No notifications yet')}
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
@@ -184,7 +185,7 @@ const Navbar = () => {
                 <div className={`w-2 h-2 mt-1.5 rounded-full shrink-0 ${!n.read ? 'bg-emerald-600' : 'bg-gray-300'}`} />
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm leading-snug ${!n.read ? 'text-gray-900 font-medium' : 'text-gray-500'}`}>
-                    {n.message}
+                    {formatLocalizedNotification(n.message, t)}
                   </p>
                   <p className="text-[11px] text-gray-400 mt-0.5">
                     {new Date(n.createdAt).toLocaleString()}
@@ -195,7 +196,7 @@ const Navbar = () => {
                     type="button"
                     onClick={() => handleRead(n.id)}
                     className="p-1 self-start rounded text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
-                    aria-label="Mark notification as read"
+                    aria-label={t('notifications.markRead', 'Mark notification as read')}
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>

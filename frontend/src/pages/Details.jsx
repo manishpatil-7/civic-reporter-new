@@ -10,6 +10,14 @@ import FadeImage from '../components/FadeImage';
 import { ComplaintDetailsSkeleton } from '../components/Skeletons';
 import { getComplaintById, upvoteComplaint } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../context/LanguageContext';
+import {
+  getLocalizedProblemType,
+  getLocalizedStatus,
+  getLocalizedSeverity,
+  getLocalizedDepartment,
+  getLocalizedAuthorityBody,
+} from '../utils/departments';
 import {
   pageTransition,
   tabPanelTransition,
@@ -147,6 +155,7 @@ const Details = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const { t } = useTranslation();
 
   const [complaint, setComplaint] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -402,14 +411,14 @@ const Details = () => {
               className="civic-btn inline-flex items-center gap-2 min-h-[38px] px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-white text-xs font-semibold text-[var(--color-text)] hover:border-[var(--color-brand-600)] shadow-xs shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>Back to Dashboard</span>
+              <span>{t('details.backToDashboard', 'Back to Dashboard')}</span>
             </button>
 
             <div className="hidden md:flex items-center gap-2 text-xs font-medium text-gray-500 min-w-0">
               <span className="truncate">Civic Reporter</span>
               <span>/</span>
               <span className="font-semibold text-emerald-800 truncate">
-                {complaint.department || 'Sanitation & Public Works'}
+                {getLocalizedDepartment(complaint.department, t)}
               </span>
               <span>/</span>
               <span className="font-mono text-gray-400 shrink-0">{complaintCode}</span>
@@ -419,10 +428,10 @@ const Details = () => {
           {/* Quick Action Badges */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`tag ${severityPillClass}`}>
-              {complaint.severity} Priority
+              {getLocalizedSeverity(complaint.severity, t)} {t('severity.prioritySuffix', 'Priority')}
             </span>
             <span className={`tag ${statusPillClass}`}>
-              ● {complaint.status}
+              ● {getLocalizedStatus(complaint.status, t)}
             </span>
 
             {/* Support Heart Action */}
@@ -438,7 +447,7 @@ const Details = () => {
               }`}
             >
               <Heart className={`w-3.5 h-3.5 ${hasUpvoted ? 'fill-white text-white' : 'text-emerald-700'}`} />
-              <span>{hasUpvoted ? 'Supported' : 'Support'}</span>
+              <span>{hasUpvoted ? t('details.supported', 'Supported') : t('details.support', 'Support')}</span>
               <span className="px-1.5 rounded-full text-[11px] font-mono font-bold bg-black/10 tabular-nums">
                 {complaint.upvotes || 0}
               </span>
@@ -452,7 +461,7 @@ const Details = () => {
               title="Download Signed Grievance PDF"
             >
               <Download className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="hidden sm:inline">Export PDF</span>
+              <span className="hidden sm:inline">{t('details.exportPdf', 'Export PDF')}</span>
             </button>
 
             {/* Share / Copy Link */}
@@ -463,7 +472,7 @@ const Details = () => {
               title="Share Incident URL"
             >
               {shared ? <CheckCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-gray-500" />}
-              <span className="hidden sm:inline">{shared ? 'Copied' : 'Share'}</span>
+              <span className="hidden sm:inline">{shared ? t('details.copied', 'Copied') : t('details.share', 'Share')}</span>
             </button>
           </div>
         </div>
@@ -477,18 +486,18 @@ const Details = () => {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-x-2 gap-y-1 flex-wrap mb-2">
                 <span className="px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  {complaint.department || 'Civic Infrastructure'}
+                  {getLocalizedDepartment(complaint.department, t)}
                 </span>
                 <span className="text-xs text-gray-300 hidden min-[420px]:inline">•</span>
                 <span className="text-[11px] sm:text-xs font-mono font-medium text-gray-500 break-all">
-                  Case ID: {complaint.id || complaint._id}
+                  {t('details.caseId', 'Case ID')}: {complaint.id || complaint._id}
                 </span>
               </div>
               <h1
                 className="font-display font-bold tracking-[-0.02em] text-gray-900 break-words capitalize"
                 style={{ fontSize: 'var(--text-h1)' }}
               >
-                {complaint.problemType}
+                {getLocalizedProblemType(complaint.problemType, t) || complaint.problemType}
               </h1>
             </div>
 
@@ -516,13 +525,13 @@ const Details = () => {
                 <MapPin className="w-5 h-5 text-emerald-700" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Incident Location</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('details.incidentLocation', 'Incident Location')}</p>
                 <p className="text-sm font-semibold text-gray-900 truncate mt-0.5">
                   {complaint.locationAddress || 'Shinganapur, Karvir, Maharashtra'}
                 </p>
                 {complaint.locationVerified && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 mt-0.5">
-                    <Shield className="w-3 h-3" /> GPS Verified
+                    <Shield className="w-3 h-3" /> {t('details.gpsVerified', 'GPS Verified')}
                   </span>
                 )}
               </div>
@@ -534,12 +543,12 @@ const Details = () => {
                 <Building2 className="w-5 h-5 text-blue-700" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Assigned Authority</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('details.assignedAuthority', 'Assigned Authority')}</p>
                 <p className="text-sm font-semibold text-gray-900 truncate mt-0.5">
-                  {complaint.authorityBody || 'Gram Panchayat Shinganapur'}
+                  {getLocalizedAuthorityBody(complaint.authorityBody || 'Gram Panchayat Shinganapur', t)}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate mt-0.5">
-                  {authorityLabel.label}
+                  {t(`authorityTypes.${complaint.authorityType || 'gram_panchayat'}`, authorityLabel.label)}
                 </p>
               </div>
             </div>
@@ -550,12 +559,12 @@ const Details = () => {
                 <User className="w-5 h-5 text-purple-700" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Citizen Reporter</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('details.citizenReporter', 'Citizen Reporter')}</p>
                 <p className="text-sm font-semibold text-gray-900 truncate mt-0.5">
                   {complaint.userName || 'Manish Patil'}
                 </p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  Filing: {new Date(complaint.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {t('details.filingDate', 'Filing')}: {new Date(complaint.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
               </div>
             </div>
@@ -566,12 +575,12 @@ const Details = () => {
                 <Heart className="w-5 h-5 text-rose-600 fill-rose-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Community Priority</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('details.communityPriority', 'Community Priority')}</p>
                 <p className="text-sm font-semibold text-gray-900 mt-0.5 font-mono">
-                  {complaint.upvotes || 0} Citizen Endorsements
+                  {complaint.upvotes || 0} {t('details.endorsements', 'Citizen Endorsements')}
                 </p>
                 <p className="text-[11px] text-rose-700 mt-0.5 font-medium">
-                  {complaint.upvotes > 0 ? 'Prioritized on Ward Triage' : 'Awaiting Community Votes'}
+                  {complaint.upvotes > 0 ? t('details.endorsementsCount', 'Supporters') : t('details.awaitingVotes', 'Awaiting Community Votes')}
                 </p>
               </div>
             </div>
@@ -591,11 +600,11 @@ const Details = () => {
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-3 border-b" style={{ borderColor: 'var(--color-border)' }}>
             <div>
-              <h2 className="text-sm font-bold text-gray-900">Grievance Lifecycle & Resolution Stepper</h2>
-              <p className="text-xs text-gray-500">Current workflow state across municipal departments</p>
+              <h2 className="text-sm font-bold text-gray-900">{t('details.lifecycleTitle', 'Grievance Lifecycle & Resolution Stepper')}</h2>
+              <p className="text-xs text-gray-500">{t('details.lifecycleSub', 'Current workflow state across municipal departments')}</p>
             </div>
             <span className={`tag ${statusPillClass} self-start sm:self-auto`}>
-              Status: {complaint.status}
+              {t('details.statusPrefix', 'Status')}: {getLocalizedStatus(complaint.status, t)}
             </span>
           </div>
 
@@ -643,7 +652,7 @@ const Details = () => {
             <div className="p-4 px-6 flex items-center justify-between border-b" style={{ borderColor: 'var(--color-border)' }}>
               <div className="flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-bold text-gray-900">Photographic Evidence</h3>
+                <h3 className="text-sm font-bold text-gray-900">{t('details.photoEvidence', 'Photographic Evidence')}</h3>
               </div>
 
               {/* Before / After toggle if resolved */}
@@ -655,7 +664,7 @@ const Details = () => {
                       !showAfterImage ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
                     }`}
                   >
-                    Reported Defect
+                    {t('details.initialDefect', 'Reported Defect')}
                   </button>
                   <button
                     onClick={() => setShowAfterImage(true)}
@@ -663,7 +672,7 @@ const Details = () => {
                       showAfterImage ? 'bg-emerald-700 text-white shadow-xs' : 'text-gray-500 hover:text-gray-900'
                     }`}
                   >
-                    Resolved Site ✨
+                    {t('details.resolvedEvidence', 'Resolved Site')} ✨
                   </button>
                 </div>
               ) : (
@@ -673,7 +682,7 @@ const Details = () => {
                   className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Full Screen</span>
+                  <span>{t('details.fullScreen', 'Full Screen')}</span>
                 </button>
               )}
             </div>
@@ -773,7 +782,7 @@ const Details = () => {
             <div className="p-4 px-6 flex items-center justify-between border-b" style={{ borderColor: 'var(--color-border)' }}>
               <div className="flex items-center gap-2">
                 <Navigation className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-bold text-gray-900">Geographic Location & Map</h3>
+                <h3 className="text-sm font-bold text-gray-900">{t('details.geoLocation', 'Geographic Location & Map')}</h3>
               </div>
 
               {coords && (
@@ -783,7 +792,7 @@ const Details = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0"
                 >
-                  <span>Open Maps</span>
+                  <span>{t('details.openMaps', 'Open Maps')}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 </a>
               )}

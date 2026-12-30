@@ -165,6 +165,54 @@ export const getLocalizedDepartment = (department, t) => {
   return match ? t(`departments.${match.translationKey}`, match.label) : department;
 };
 
+export const getLocalizedStatus = (status = '', t) => {
+  const s = String(status).trim().toLowerCase();
+  if (!s) return t('statuses.pending', 'Pending');
+  if (s === 'all') return t('statuses.all', 'All');
+  if (s === 'pending') return t('statuses.pending', 'Pending');
+  if (s === 'in progress') return t('statuses.inProgress', 'In Progress');
+  if (s === 'resolved') return t('statuses.resolved', 'Resolved');
+  if (s === 'escalated') return t('statuses.escalated', 'Escalated');
+  if (s === 'submitted') return t('statuses.submitted', 'Submitted');
+  if (s === 'open') return t('statuses.open', 'Open');
+  if (s === 'routed') return t('statuses.routed', 'Routed');
+  return status;
+};
+
+export const getLocalizedSeverity = (sev = '', t) => {
+  const s = String(sev).trim().toLowerCase();
+  if (s === 'all') return t('severity.all', 'All');
+  if (s === 'high') return t('severity.high', 'High');
+  if (s === 'low') return t('severity.low', 'Low');
+  if (s === 'medium' || s === 'med') return t('severity.medium', 'Medium');
+  return sev || t('severity.medium', 'Medium');
+};
+
+export const getLocalizedAuthorityBody = (authorityBody = '', t) => {
+  if (!authorityBody || typeof t !== 'function') return authorityBody;
+  if (/^Municipal Corporation\s+/i.test(authorityBody)) {
+    return `${t('authorityTypes.municipal_corporation', 'Municipal Corporation')} ${authorityBody.replace(/^Municipal Corporation\s+/i, '')}`;
+  }
+  if (/^Gram Panchayat\s+/i.test(authorityBody)) {
+    return `${t('authorityTypes.gram_panchayat', 'Gram Panchayat')} ${authorityBody.replace(/^Gram Panchayat\s+/i, '')}`;
+  }
+  if (/^Municipal Council\s+/i.test(authorityBody)) {
+    return `${t('authorityTypes.municipal_council', 'Municipal Council')} ${authorityBody.replace(/^Municipal Council\s+/i, '')}`;
+  }
+  return authorityBody;
+};
+
+export const formatLocalizedNotification = (message = '', t) => {
+  if (!message || typeof t !== 'function') return message;
+  const m = message.match(/^Your complaint ["'](.+?)["'] is now (.+?)\.?$/i);
+  if (!m) return message;
+  const problem = getLocalizedProblemType(m[1], t);
+  const status = getLocalizedStatus(m[2], t);
+  return t('notifications.statusTemplate', 'Your complaint "{problem}" is now {status}.')
+    .replace('{problem}', problem)
+    .replace('{status}', status);
+};
+
 export const getLocalizedProblemType = (problemType = '', t) => {
   const norm = problemType.toLowerCase().trim();
   if (!norm) return '';

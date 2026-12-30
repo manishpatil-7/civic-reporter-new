@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ThumbsUp, MapPin, Clock, ExternalLink, ImageOff } from 'lucide-react';
 import StatusTracker from './StatusTracker';
 import FadeImage from './FadeImage';
+import { useTranslation } from '../context/LanguageContext';
+import { getLocalizedProblemType, getLocalizedStatus, getLocalizedSeverity } from '../utils/departments';
 import { CIVIC_EASE, TIMINGS } from '../utils/motion';
 
 const statusTag = (status) => {
@@ -22,6 +24,10 @@ const priorityTag = (severity) => {
 
 const ComplaintCard = ({ complaint, showStepLabel = false }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const localizedProblem = getLocalizedProblemType(complaint.problemType, t) || complaint.problemType;
+  const localizedStatus = getLocalizedStatus(complaint.status || 'Pending', t);
+  const localizedSeverity = getLocalizedSeverity(complaint.severity || 'Medium', t);
 
   const displayAddress =
     complaint.locationAddress ||
@@ -41,7 +47,7 @@ const ComplaintCard = ({ complaint, showStepLabel = false }) => {
         <ImageOff className="w-4 h-4" style={{ color: 'var(--color-text-subtle)' }} />
       </div>
       <span className="text-xs font-medium line-clamp-1" style={{ color: 'var(--color-text-muted)' }}>
-        {complaint.problemType || 'Civic Issue'}
+        {localizedProblem || t('submit.unclassified', 'Civic Issue')}
       </span>
     </div>
   );
@@ -80,7 +86,7 @@ const ComplaintCard = ({ complaint, showStepLabel = false }) => {
           {/* Top-right status badge */}
           <div className="absolute top-2.5 right-2.5 flex gap-1.5 z-10">
             <span className={statusTag(complaint.status)}>
-              {complaint.status || 'Pending'}
+              {localizedStatus}
             </span>
           </div>
 
@@ -97,10 +103,10 @@ const ComplaintCard = ({ complaint, showStepLabel = false }) => {
           {/* Title + Severity */}
           <div className="flex items-start justify-between gap-2.5">
             <h3 className="text-sm font-display font-bold leading-snug truncate capitalize min-w-0" style={{ color: 'var(--color-text)' }}>
-              {complaint.problemType}
+              {localizedProblem}
             </h3>
             <span className={`${priorityTag(complaint.severity)} shrink-0`}>
-              {complaint.severity || 'Medium'}
+              {localizedSeverity}
             </span>
           </div>
 

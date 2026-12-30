@@ -1,14 +1,16 @@
 import { CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 
 const steps = [
-  { key: 'Pending', label: 'Submitted', icon: AlertTriangle, color: 'orange' },
-  { key: 'In Progress', label: 'In Progress', icon: Clock, color: 'blue' },
-  { key: 'Resolved', label: 'Resolved', icon: CheckCircle2, color: 'emerald' },
+  { key: 'Pending', labelKey: 'statuses.submitted', fallback: 'Submitted', icon: AlertTriangle, color: 'orange' },
+  { key: 'In Progress', labelKey: 'statuses.inProgress', fallback: 'In Progress', icon: Clock, color: 'blue' },
+  { key: 'Resolved', labelKey: 'statuses.resolved', fallback: 'Resolved', icon: CheckCircle2, color: 'emerald' },
 ];
 
 const statusIndex = { Pending: 0, 'In Progress': 1, Resolved: 2, Escalated: 1 };
 
 const StatusTracker = ({ status = 'Pending', compact = false, showLabel = false }) => {
+  const { t } = useTranslation();
   const currentIdx = statusIndex[status] ?? 0;
 
   const activeDotStyles = {
@@ -67,7 +69,7 @@ const StatusTracker = ({ status = 'Pending', compact = false, showLabel = false 
         </div>
         {showLabel && (
           <span className="text-[11px] font-medium text-gray-500 tabular-nums">
-            Step {currentIdx + 1}/3 · {steps[currentIdx]?.label}
+            {t('myComplaints.stepPrefix', 'Step')} {currentIdx + 1}/3 · {t(steps[currentIdx]?.labelKey, steps[currentIdx]?.fallback)}
           </span>
         )}
       </div>
@@ -98,7 +100,7 @@ const StatusTracker = ({ status = 'Pending', compact = false, showLabel = false 
                   isCurrent ? activeTextStyles[step.color] : isActive ? 'text-gray-700' : 'text-gray-400'
                 }`}
               >
-                {step.label}
+                {t(step.labelKey, step.fallback)}
               </span>
             </div>
             {idx < steps.length - 1 && (
