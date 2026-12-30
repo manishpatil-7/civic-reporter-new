@@ -17,9 +17,10 @@ export const LanguageProvider = ({ children }) => {
 
   useEffect(() => {
     document.documentElement.lang = currentLanguage;
-    document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
+    // Keep document layout direction left-to-right so selecting Urdu translates copy without mirroring the UI
+    document.documentElement.dir = 'ltr';
     localStorage.setItem('civic_reporter_lang', currentLanguage);
-  }, [currentLanguage, isRTL]);
+  }, [currentLanguage]);
 
   const setLanguage = useCallback((code) => {
     if (translations[code]) {
@@ -47,7 +48,13 @@ export const LanguageProvider = ({ children }) => {
     // 1. Try current language
     const currentDict = translations[currentLanguage];
     let val = resolveKey(currentDict, keyPath);
-    if (val !== undefined) return val;
+    if (val !== undefined) {
+      // Isolate Urdu text runs inline so embedded English/numbers read properly without flipping page layout or text alignment
+      if (currentLanguage === 'ur' && typeof val === 'string' && /[\u0600-\u06FF]/.test(val)) {
+        return `\u2067${val}\u2069`;
+      }
+      return val;
+    }
 
     // 2. Fall back to English
     const enDict = translations.en;
