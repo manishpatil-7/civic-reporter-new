@@ -23,6 +23,9 @@ import {
   getDefaultProblemTypeForDepartment,
   isPresetProblemType,
   buildLiveFormalLetter,
+  getLocalizedDepartment,
+  getLocalizedProblemType,
+  getCanonicalProblemType,
 } from '../utils/departments';
 import { GoogleMap } from '@react-google-maps/api';
 import { useCivicGoogleMaps } from '../config/googleMaps';
@@ -583,17 +586,18 @@ const Submit = () => {
     setStep(3);
   };
 
-  const handleProblemTypeChange = (value) => {
-    const nextDept = getDepartment(value);
+  const handleProblemTypeChange = (rawInput) => {
+    const canonicalProblem = getCanonicalProblemType(rawInput, t);
+    const nextDept = getDepartment(canonicalProblem || rawInput);
     if (!letterManuallyEdited && selectedLanguage !== 'en') setTranslationStale(true);
     setFormData((prev) => ({
       ...prev,
-      problemType: value,
+      problemType: canonicalProblem || rawInput,
       department: nextDept,
       formalLetter: letterManuallyEdited
         ? prev.formalLetter
         : composeLetterForState({
-            problemType: value,
+            problemType: canonicalProblem || rawInput,
             severity: prev.severity,
             department: nextDept,
           }),
@@ -669,8 +673,10 @@ const Submit = () => {
         }
       }
 
+      const canonicalProblem = getCanonicalProblemType(formData.problemType, t) || formData.problemType;
       const dataToSubmit = {
         ...formData,
+        problemType: canonicalProblem,
         priority: formData.severity === 'High' ? 30 : formData.severity === 'Low' ? 10 : 20,
         imageUrl: resolvedImageUrl || preview,
         userId: userData?.uid || '',
@@ -1079,7 +1085,7 @@ const Submit = () => {
               >
                 <AlertCircle className="w-7 h-7 text-amber-600 shrink-0 mt-0.5 animate-pulse" />
                 <div className="flex-1">
-                  <h4 className="text-lg font-bold text-amber-700">⚠️ {duplicateResults.length} Similar Complaint{duplicateResults.length !== 1 ? 's' : ''} Found</h4>
+                  <h4 className="text-lg font-bold text-amber-700">⚠️ {duplicateResults.length} {t('submit.similarFound', 'Similar Complaint(s) Found')}</h4>
                   <p className="text-sm text-amber-900 mt-1 font-medium">
                     Our AI detected existing reports that match yours ({duplicateResults[0]?.similarityPercent}% similarity). Help avoid duplicates by supporting them.
                   </p>
@@ -1089,7 +1095,7 @@ const Submit = () => {
                     className="inline-flex items-center space-x-2 mt-3 px-4 py-2 bg-amber-500/20 text-amber-900 hover:bg-amber-500/30 rounded-xl transition-all font-semibold text-sm cursor-pointer"
                   >
                     <FileText className="w-4 h-4" />
-                    <span>Review & Upvote Existing</span>
+                    <span>{t('submit.reviewUpvote', 'Review & Upvote Existing')}</span>
                   </button>
                 </div>
               </motion.div>
@@ -1105,19 +1111,19 @@ const Submit = () => {
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute top-2 right-2 px-2 py-0.5 bg-white/95 text-[11px] font-bold rounded-md text-emerald-800 border border-emerald-200 shadow-xs">
-                  Evidence
+                  {t('submit.evidence', 'Evidence')}
                 </div>
               </div>
               <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className={`font-display text-xl sm:text-2xl font-bold tracking-tight ${aiData?.aiFallback ? 'text-amber-700' : 'text-emerald-800'}`}>
-                      {aiData?.aiFallback ? 'Manual Review Template' : 'AI Analysis Complete'}
+                      {aiData?.aiFallback ? t('submit.manualTemplate', 'Manual Review Template') : t('submit.aiComplete', 'AI Analysis Complete')}
                     </h2>
                     {aiData?.aiFallback && (
                       <p className="text-xs sm:text-sm text-amber-800 mt-1 flex items-center gap-1.5 font-medium">
                         <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>AI temporarily unavailable — please review and edit the details below</span>
+                        <span>{t('submit.aiUnavailableHint', 'AI temporarily unavailable — please review and edit the details below')}</span>
                       </p>
                     )}
                   </div>
@@ -1126,7 +1132,7 @@ const Submit = () => {
                     onClick={() => setStep(1)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-semibold text-gray-700 cursor-pointer shrink-0"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" /> Change Photo
+                    <ArrowLeft className="w-3.5 h-3.5" /> {t('submit.changePhoto', 'Change Photo')}
                   </button>
                 </div>
 
@@ -1135,7 +1141,7 @@ const Submit = () => {
                     <div className="p-3.5 rounded-xl border bg-gray-50 border-gray-200 flex flex-col">
                       <div className="flex justify-between items-center mb-1.5">
                         <span className="text-[11px] text-gray-500 font-bold tracking-wide uppercase">
-                          Confidence Score
+                          {t('submit.confidenceScore', 'Confidence Score')}
                         </span>
                         <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
                           {Math.round((aiData.confidence || 0) * 100)}%
@@ -1152,8 +1158,8 @@ const Submit = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 capitalize">
-                        {formData.problemType || 'Unclassified Issue'}
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        {getLocalizedProblemType(formData.problemType, t) || t('submit.unclassified', 'Unclassified Issue')}
                       </span>
                       <span
                         className={`tag ${
@@ -1164,11 +1170,15 @@ const Submit = () => {
                               : 'tag-medium'
                         }`}
                       >
-                        {formData.severity || 'Medium'} Severity
+                        {formData.severity === 'High'
+                          ? t('submit.sevBadgeHigh', 'High Severity')
+                          : formData.severity === 'Low'
+                            ? t('submit.sevBadgeLow', 'Low Severity')
+                            : t('submit.sevBadgeMedium', 'Medium Severity')}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                         <Building2 className="w-3 h-3 text-emerald-700 shrink-0" />
-                        <span>{formData.department || 'General Municipal Department'}</span>
+                        <span>{getLocalizedDepartment(formData.department, t)}</span>
                       </span>
                     </div>
                   </div>
@@ -1206,14 +1216,14 @@ const Submit = () => {
                       </div>
                     </div>
                     <div className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-white text-emerald-800 border border-emerald-200 shrink-0 tabular-nums">
-                      {authorityInfo.confidence}% Match
+                      {authorityInfo.confidence}% {t('submit.matchBadge', 'Match')}
                     </div>
                   </div>
 
                   {/* Manual Override */}
                   <div className="space-y-1.5">
                     <span className="block text-xs text-gray-500 font-medium">
-                      Incorrect jurisdiction? Select authority level:
+                      {t('submit.wrongJurisdiction', 'Incorrect jurisdiction? Select authority level:')}
                     </span>
                     <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
                       {AUTHORITY_TYPES.map(({ value, label, icon }) => (
@@ -1228,7 +1238,7 @@ const Submit = () => {
                           }`}
                         >
                           <span className="shrink-0">{icon}</span>
-                          <span className="truncate">{label}</span>
+                          <span className="truncate">{t(`authorityTypes.${value}`, label)}</span>
                         </button>
                       ))}
                     </div>
@@ -1272,7 +1282,7 @@ const Submit = () => {
 
                   <label className="text-xs font-bold text-gray-700 mb-2 mt-4 flex items-center gap-2 uppercase tracking-wider">
                     <MapPin className="w-4 h-4 text-emerald-600" />
-                    <span>Exact Location</span>
+                    <span>{t('submit.exactLocation', 'Exact Location')}</span>
                   </label>
                   <div className="bg-gray-50 rounded-2xl border border-gray-200 overflow-hidden relative h-[240px] sm:h-[300px]">
                     {useFallbackMap ? (
@@ -1315,7 +1325,7 @@ const Submit = () => {
                     <div className="absolute top-3 left-3 right-3 z-20 bg-white/95 backdrop-blur-xs p-2.5 rounded-xl border border-gray-200 shadow-xs flex items-start gap-2 text-gray-900 pointer-events-none">
                       <MapPin className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                       <span className="flex-1 min-w-0 font-semibold text-xs line-clamp-2">
-                        {authorityInfo?.displayAddress || location.address || "Drag marker to adjust location"}
+                        {authorityInfo?.displayAddress || location.address || t('submit.dragPinHint', 'Drag marker to adjust location')}
                       </span>
                     </div>
                   </div>
@@ -1330,7 +1340,7 @@ const Submit = () => {
                       type="text"
                       required
                       className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
-                      value={formData.problemType}
+                      value={getLocalizedProblemType(formData.problemType, t)}
                       onChange={(e) => handleProblemTypeChange(e.target.value)}
                     />
                   </div>
@@ -1339,14 +1349,14 @@ const Submit = () => {
                       {t('submit.severity')}
                     </label>
                     <select
-                      aria-label="Issue severity"
+                      aria-label={t('submit.severity', 'Issue severity')}
                       className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
                       value={formData.severity}
                       onChange={(e) => handleSeverityChange(e.target.value)}
                     >
-                      <option value="Low">Low - Not Urgent</option>
-                      <option value="Medium">Medium - Needs Attention</option>
-                      <option value="High">High - Emergency</option>
+                      <option value="Low">{t('submit.sevLow', 'Low - Not Urgent')}</option>
+                      <option value="Medium">{t('submit.sevMedium', 'Medium - Needs Attention')}</option>
+                      <option value="High">{t('submit.sevHigh', 'High - Emergency')}</option>
                     </select>
                   </div>
                 </div>
@@ -1357,14 +1367,14 @@ const Submit = () => {
                     <span>{t('submit.department')}</span>
                   </label>
                   <select
-                    aria-label="Suggested municipal department"
+                    aria-label={t('submit.department', 'Suggested municipal department')}
                     className="civic-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-white"
                     value={formData.department || 'General Municipal Department'}
                     onChange={(e) => handleDepartmentChange(e.target.value)}
                   >
                     {DEPARTMENTS.map((dept) => (
                       <option key={dept.value} value={dept.value}>
-                        {dept.label}
+                        {t(`departments.${dept.translationKey}`, dept.label)}
                       </option>
                     ))}
                     {formData.department &&
@@ -1388,7 +1398,7 @@ const Submit = () => {
                     className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border border-emerald-200 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download PDF</span>
+                    <span>{t('submit.downloadPdf', 'Download PDF')}</span>
                   </button>
                 </div>
 
@@ -1397,7 +1407,7 @@ const Submit = () => {
                   <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                      English Document
+                      {t('submit.englishDoc', 'English Document')}
                     </p>
                     {letterManuallyEdited && (
                       <button
@@ -1416,7 +1426,7 @@ const Submit = () => {
                         }}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
                       >
-                        Sync with fields
+                        {t('submit.syncFields', 'Sync with fields')}
                       </button>
                     )}
                   </div>
@@ -1468,11 +1478,11 @@ const Submit = () => {
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                           <div className="flex items-center gap-2">
                             <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                              {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} Document
+                              {LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} {t('submit.documentSuffix', 'Document')}
                             </p>
                             {translationStale && (
                               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                                Letter updated
+                                {t('submit.letterUpdated', 'Letter updated')}
                               </span>
                             )}
                           </div>
@@ -1482,7 +1492,7 @@ const Submit = () => {
                             onClick={() => handleTranslate(selectedLanguage, formData.formalLetter)}
                             className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer disabled:opacity-50"
                           >
-                            {translating ? 'भाषांतर होत आहे...' : 'पुन्हा भाषांतर करा / Translate'}
+                            {translating ? t('submit.translating', 'Translating letter...') : t('submit.retranslate', 'Re-translate')}
                           </button>
                         </div>
                         {translating ? (
@@ -1497,7 +1507,7 @@ const Submit = () => {
                             value={translatedLetter}
                             onChange={(e) => setTranslatedLetter(e.target.value)}
                             rows="7"
-                            placeholder={`येथे ${LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} भाषांतर दिसेल...`}
+                            placeholder={`${LANGUAGES.find(l => l.code === selectedLanguage)?.nativeName || ''} ${t('submit.documentSuffix', 'Document')}...`}
                             className="font-devanagari w-full bg-transparent border-none text-sm text-gray-900 resize-y leading-relaxed focus:outline-none"
                           />
                         )}
@@ -1529,7 +1539,7 @@ const Submit = () => {
               {isSubmitting
                 ? (t('common.loading') || 'Submitting to Authority...')
                 : duplicateWarning
-                  ? 'Submit New Complaint'
+                  ? t('submit.submitNewBtn', 'Submit New Complaint')
                   : (t('submit.submitBtn') || 'Submit Official Complaint')}
             </button>
 
@@ -1562,16 +1572,16 @@ const Submit = () => {
             </div>
 
             <h2 className="font-display text-2xl sm:text-3xl font-bold mb-2 text-gray-900">
-              Submitted Successfully
+              {t('submit.submittedTitle', 'Submitted Successfully')}
             </h2>
             <p className="text-sm sm:text-base text-gray-600 mb-6">
-              Your grievance has been logged and dispatched to the designated civic body.
+              {t('submit.submittedSubtitle', 'Your grievance has been logged and dispatched to the designated civic body.')}
             </p>
 
             {authorityInfo && (
               <div className="border rounded-xl p-4 mb-4 text-left bg-gray-50 border-gray-200">
                 <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider mb-1.5">
-                  Complaint Addressed To
+                  {t('submit.addressedTo', 'Complaint Addressed To')}
                 </p>
                 <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
                   <span>{AUTHORITY_TYPES.find(a => a.value === authorityInfo.authorityType)?.icon}</span>
@@ -1583,7 +1593,7 @@ const Submit = () => {
             <div className="border rounded-2xl p-4 sm:p-5 text-left mb-7 bg-white border-gray-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3.5 mb-3.5">
                 <span className="text-gray-500 font-bold uppercase tracking-wider text-xs">
-                  Complaint ID
+                  {t('submit.complaintId', 'Complaint ID')}
                 </span>
                 <div className="inline-flex items-center border rounded-lg overflow-hidden bg-gray-50 border-gray-200 max-w-full">
                   <div className="px-3 py-1.5 font-mono text-xs sm:text-sm font-bold text-emerald-800 break-all select-all">
@@ -1623,7 +1633,7 @@ const Submit = () => {
                 onClick={() => navigate('/dashboard')}
                 className="flex-1 min-h-[44px] py-2.5 px-5 rounded-xl font-semibold text-sm border bg-white hover:bg-gray-50 text-gray-800 border-gray-200 cursor-pointer transition-colors"
               >
-                View Dashboard
+                {t('submit.viewDashboard', 'View Dashboard')}
               </button>
 
               <button
@@ -1631,7 +1641,7 @@ const Submit = () => {
                 onClick={() => navigate('/my-complaints')}
                 className="civic-btn flex-1 min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl font-semibold text-sm bg-[var(--color-brand-700)] hover:bg-[var(--color-brand-800)] text-white cursor-pointer"
               >
-                <span>Track Status</span>
+                <span>{t('submit.trackStatus', 'Track Status')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

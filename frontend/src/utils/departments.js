@@ -2,51 +2,71 @@ export const DEPARTMENTS = [
   {
     value: 'Road & Infrastructure Department',
     label: 'Road & Infrastructure Department',
+    translationKey: 'road',
     defaultProblemType: 'Pothole',
     templateKey: 'road',
   },
   {
     value: 'Sanitation Department',
     label: 'Sanitation Department',
+    translationKey: 'sanitation',
     defaultProblemType: 'Garbage Dump',
     templateKey: 'garbage',
   },
   {
     value: 'Electricity Department',
     label: 'Electricity Department',
+    translationKey: 'electricity',
     defaultProblemType: 'Streetlight Fault',
     templateKey: 'streetlight',
   },
   {
     value: 'Water & Sewage Department',
     label: 'Water & Sewage Department',
+    translationKey: 'water',
     defaultProblemType: 'Broken Drainage',
     templateKey: 'drainage',
   },
   {
     value: 'Parks & Environment Department',
     label: 'Parks & Environment Department',
+    translationKey: 'parks',
     defaultProblemType: 'Fallen Tree',
     templateKey: 'parks',
   },
   {
     value: 'Pollution Control Department',
     label: 'Pollution Control Department',
+    translationKey: 'pollution',
     defaultProblemType: 'Pollution Issue',
     templateKey: 'pollution',
   },
   {
     value: 'Traffic & Transport Department',
     label: 'Traffic & Transport Department',
+    translationKey: 'traffic',
     defaultProblemType: 'Traffic Signal Issue',
     templateKey: 'traffic',
   },
   {
     value: 'General Municipal Department',
     label: 'General Municipal Department',
+    translationKey: 'general',
     defaultProblemType: 'Other',
     templateKey: 'general',
   },
+];
+
+const PROBLEM_PRESETS = [
+  { canonical: 'Pothole', translationKey: 'pothole', aliases: ['pothole', 'road damage'] },
+  { canonical: 'Garbage Dump', translationKey: 'garbageDump', aliases: ['garbage dump', 'garbage', 'waste'] },
+  { canonical: 'Streetlight Fault', translationKey: 'streetlightFault', aliases: ['streetlight fault', 'streetlight', 'street light'] },
+  { canonical: 'Broken Drainage', translationKey: 'brokenDrainage', aliases: ['broken drainage', 'drainage'] },
+  { canonical: 'Water Leakage', translationKey: 'waterLeakage', aliases: ['water leakage'] },
+  { canonical: 'Fallen Tree', translationKey: 'fallenTree', aliases: ['fallen tree'] },
+  { canonical: 'Pollution Issue', translationKey: 'pollutionIssue', aliases: ['pollution issue', 'noise & pollution issue'] },
+  { canonical: 'Traffic Signal Issue', translationKey: 'trafficIssue', aliases: ['traffic signal issue'] },
+  { canonical: 'Other', translationKey: 'other', aliases: ['other', 'civic infrastructure defect', 'civic infrastructure issue'] },
 ];
 
 const departmentMap = {
@@ -54,27 +74,52 @@ const departmentMap = {
   road: 'Road & Infrastructure Department',
   crack: 'Road & Infrastructure Department',
   asphalt: 'Road & Infrastructure Department',
+  खड्डा: 'Road & Infrastructure Department',
+  रस्ता: 'Road & Infrastructure Department',
+  गड्ढा: 'Road & Infrastructure Department',
+  सड़क: 'Road & Infrastructure Department',
   garbage: 'Sanitation Department',
   waste: 'Sanitation Department',
   trash: 'Sanitation Department',
   litter: 'Sanitation Department',
   dump: 'Sanitation Department',
   sanitation: 'Sanitation Department',
+  कचरा: 'Sanitation Department',
+  कचऱ्याचा: 'Sanitation Department',
+  कूड़ा: 'Sanitation Department',
+  कूड़े: 'Sanitation Department',
+  स्वच्छता: 'Sanitation Department',
   streetlight: 'Electricity Department',
   light: 'Electricity Department',
   electrical: 'Electricity Department',
   pole: 'Electricity Department',
+  पथदिवा: 'Electricity Department',
+  दिवा: 'Electricity Department',
+  विद्युत: 'Electricity Department',
+  स्ट्रीटलाइट: 'Electricity Department',
   drainage: 'Water & Sewage Department',
   sewage: 'Water & Sewage Department',
   flood: 'Water & Sewage Department',
   water: 'Water & Sewage Department',
   pipe: 'Water & Sewage Department',
+  गटार: 'Water & Sewage Department',
+  ड्रेनेज: 'Water & Sewage Department',
+  पाणी: 'Water & Sewage Department',
+  पानी: 'Water & Sewage Department',
+  नाली: 'Water & Sewage Department',
   tree: 'Parks & Environment Department',
   park: 'Parks & Environment Department',
+  झाड: 'Parks & Environment Department',
+  पेड़: 'Parks & Environment Department',
+  उद्यान: 'Parks & Environment Department',
   noise: 'Pollution Control Department',
   pollution: 'Pollution Control Department',
+  प्रदूषण: 'Pollution Control Department',
   traffic: 'Traffic & Transport Department',
   signal: 'Traffic & Transport Department',
+  वाहतूक: 'Traffic & Transport Department',
+  सिग्नल: 'Traffic & Transport Department',
+  यातायात: 'Traffic & Transport Department',
 };
 
 const PRESET_PROBLEM_TYPES = new Set([
@@ -112,6 +157,38 @@ export const getDepartment = (problemType) => {
     }
   }
   return 'General Municipal Department';
+};
+
+export const getLocalizedDepartment = (department, t) => {
+  if (!department) return t('departments.general', 'General Municipal Department');
+  const match = DEPARTMENTS.find((d) => d.value === department);
+  return match ? t(`departments.${match.translationKey}`, match.label) : department;
+};
+
+export const getLocalizedProblemType = (problemType = '', t) => {
+  const norm = problemType.toLowerCase().trim();
+  if (!norm) return '';
+  const preset = PROBLEM_PRESETS.find((p) => p.aliases.includes(norm));
+  if (preset && typeof t === 'function') {
+    return t(`problems.${preset.translationKey}`, preset.canonical);
+  }
+  return problemType;
+};
+
+export const getCanonicalProblemType = (rawValue = '', t) => {
+  const trimmed = rawValue.trim();
+  const norm = trimmed.toLowerCase();
+  if (!norm) return '';
+  for (const preset of PROBLEM_PRESETS) {
+    if (preset.aliases.includes(norm)) return preset.canonical;
+    if (typeof t === 'function') {
+      const translated = t(`problems.${preset.translationKey}`, preset.canonical);
+      if (translated && translated.toLowerCase().trim() === norm) {
+        return preset.canonical;
+      }
+    }
+  }
+  return trimmed;
 };
 
 export const getDefaultProblemTypeForDepartment = (department) => {
